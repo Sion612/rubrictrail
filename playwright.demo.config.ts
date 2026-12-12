@@ -15,6 +15,7 @@ export default defineConfig({
     "source-locator-edit.spec.ts",
     "static-export.spec.ts",
     "multi-assignment.spec.ts",
+    "standalone-check.spec.ts",
   ],
   fullyParallel: false,
   forbidOnly: isCi,

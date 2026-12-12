@@ -474,6 +474,33 @@ describe("parseAssignmentFiles", () => {
     expect(destroy).toHaveBeenCalledOnce();
   });
 
+  it.each([
+    ["评分标准", "评分项   权重   核对重点", "数据分析", "表达", "有事实依据", "格式清晰"],
+    ["Marking criteria", "Criterion   Weight (%)   Description", "Critical analysis", "Style", "Cite the data", "Be clear"],
+  ])("reads a flattened %s table only under the explicit PDF header on that page", async (
+    section, header, first, second, description, other,
+  ) => {
+    const pdf = makePdfDocument(3, {
+      pageText: (page) => [
+        "Deadline: 18 June 2027 16:00 BST\n" + section + "\nExample   20%   Sample only",
+        [section, header, first + "   65%   " + description, second + "   35%   " + other,
+          "Responses   50%   of students", "优秀   80–100%   等级说明", "扣分   10%   每天"].join("\n"),
+        "Appendix figure   75%   Illustrative result",
+      ][page - 1],
+    });
+    parserMocks.getDocument.mockReturnValueOnce({ promise: Promise.resolve(pdf.document) });
+    const parsed = await parseAssignmentFiles([makeFile("pdf", "marking.pdf", "application/pdf")]);
+    const summary = buildUploadedAssignmentSummary(parsed);
+    expect(summary.dueDate.evidence?.page).toBe(1);
+    expect(summary.rubric.criteria.map((item) => [item.name, item.weight]))
+      .toEqual([[first, 65], [second, 35]]);
+    for (const { evidence } of summary.rubric.criteria) {
+      expect(evidence).toMatchObject({ page: 2, fileName: "marking.pdf", origin: "extracted" });
+      expect(parsed.text.slice(evidence.startOffset, evidence.endOffset)).toBe(evidence.excerpt);
+    }
+    expect(summary.rubric.criteria[0].evidence.excerpt).toContain(description);
+  });
+
   it("attributes retained rubric evidence to real PDF pages across an empty page and source-id gap", async () => {
     const pdf = makePdfDocument(3, {
       pageText: (pageNumber) => {

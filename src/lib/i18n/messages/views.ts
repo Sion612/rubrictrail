@@ -189,8 +189,11 @@ export const planMessagesEn = {
   planningDepth: "Planning depth",
   rebalanceButton: "Rebalance plan",
   riskTitle: "Time risk detected",
-  feasible: "Schedule is feasible",
-  projectedWithChecks: "Projected finish: {date}, leaving time for final checks.",
+  feasible: "Projected finish is before the due date",
+  finishOnDeadline: "Projected finish falls on the due date",
+  checkCutoff: "This plan uses whole days. Check the exact deadline and leave time to review and submit.",
+  tasksChecked: "All plan tasks are checked off",
+  reviewBeforeSubmitting: "Check the submission time and review the final file before you submit.",
   remaining: "{time} remaining",
   projected: "Projected finish {date}",
   dependenciesRespected: "Dependencies respected",
@@ -291,8 +294,11 @@ export const planMessagesZhCN = {
   planningDepth: "计划深度",
   rebalanceButton: "重新平衡计划",
   riskTitle: "发现时间风险",
-  feasible: "日程可行",
-  projectedWithChecks: "预计完成：{date}，仍留有最终核查时间。",
+  feasible: "预计能在截止日之前完成",
+  finishOnDeadline: "预计在截止当天完成",
+  checkCutoff: "计划按天估算。请核对具体截止时间，预留检查和提交时间。",
+  tasksChecked: "计划中的任务已全部勾选",
+  reviewBeforeSubmitting: "请核对截止时间，并在提交前检查最终文件。",
   remaining: "剩余 {time}",
   projected: "预计完成 {date}",
   dependenciesRespected: "已遵循任务依赖",
@@ -1426,6 +1432,11 @@ export function interpolateViewMessage(
   return template.replace(/\{([A-Za-z0-9_]+)\}/g, (match, key: string) =>
     Object.prototype.hasOwnProperty.call(values, key) ? String(values[key]) : match,
   );
+}
+
+// Course names are user text. Translate only the saved empty-field placeholder.
+export function courseLabel(course: string, locale: Locale): string {
+  return locale === "zh-CN" && course === "Course not set" ? "未填写课程" : course;
 }
 
 export function localizeSystemText(text: string, locale: Locale): string {

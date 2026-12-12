@@ -27,7 +27,7 @@ import {
   deriveWorkspaceDashboardModel,
   type WorkspaceDashboardProject,
 } from "@/components/multi-assignment-workspace/dashboard-model";
-import { localizeSystemText } from "@/lib/i18n/messages/views";
+import { courseLabel, localizeSystemText } from "@/lib/i18n/messages/views";
 
 import styles from "./multi-assignment-dashboard.module.css";
 
@@ -243,7 +243,7 @@ export function MultiAssignmentDashboard({
                     aria-labelledby={titleId}
                   >
                     <div className={styles.cardHeading}>
-                      <p className={styles.course}>{assignment.course}</p>
+                      <p className={styles.course}>{courseLabel(assignment.course, locale)}</p>
                       <h3 id={titleId}>{assignment.title}</h3>
                     </div>
 

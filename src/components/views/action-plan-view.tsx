@@ -167,10 +167,18 @@ export function ActionPlanView({
           <AlertTriangle aria-hidden="true" />
           <div><strong>{messages.riskTitle}</strong><span>{localizeSystemText(plan.capacityRisk.message, locale)}</span></div>
         </div>
+      ) : plan.remainingMinutes > 0 && plan.projectedFinishDate === plan.profile.dueDate ? (
+        <div className="inline-alert warning" role="status">
+          <AlertTriangle aria-hidden="true" />
+          <div><strong>{messages.finishOnDeadline}</strong><span>{messages.checkCutoff}</span></div>
+        </div>
       ) : (
         <div className="inline-alert success" role="status">
           <CheckCircle2 aria-hidden="true" />
-          <div><strong>{messages.feasible}</strong><span>{interpolateViewMessage(messages.projectedWithChecks, { date: dateLabel(plan.projectedFinishDate) })}</span></div>
+          <div>
+            <strong>{plan.remainingMinutes === 0 ? messages.tasksChecked : messages.feasible}</strong>
+            <span>{messages.reviewBeforeSubmitting}</span>
+          </div>
         </div>
       )}
 

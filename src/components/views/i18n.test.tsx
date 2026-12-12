@@ -24,6 +24,7 @@ import {
   localizeSampleRubricSummary,
 } from "@/lib/i18n/messages/views";
 import type { UploadedProject } from "@/lib/ui-types";
+import { buildUploadedPlanTemplates } from "@/lib/uploaded-project";
 
 afterEach(() => {
   cleanup();
@@ -68,6 +69,38 @@ const uploadedProject: UploadedProject = {
 };
 
 describe("core view localization", () => {
+  it("flags a deadline-day finish without promising time before the cutoff", () => {
+    const assignment = { ...uploadedProject, wordCount: 1_500, dueDate: "2026-12-18" };
+    const plan = generateActionPlan({
+      ...DEFAULT_PLAN_INPUT,
+      startDate: "2026-12-12",
+      asOfDate: "2026-12-12",
+      dueDate: assignment.dueDate,
+      weeklyHours: 10,
+    }, buildUploadedPlanTemplates(assignment));
+    expect(plan.capacityRisk).toBeNull();
+    expect(plan.projectedFinishDate).toBe(assignment.dueDate);
+    render(
+      <LocaleProvider>
+        <ChineseControl />
+        <ActionPlanView
+          plan={plan}
+          assignment={assignment}
+          onRebalance={vi.fn()}
+          onToggleTask={vi.fn()}
+          onNavigateDraft={vi.fn()}
+        />
+      </LocaleProvider>,
+    );
+
+    const notice = screen.getByRole("status");
+    expect(notice).toHaveTextContent("Projected finish falls on the due date");
+    expect(notice).toHaveTextContent("Check the exact deadline");
+    fireEvent.click(screen.getByRole("button", { name: "switch-test-locale" }));
+    expect(notice).toHaveTextContent("预计在截止当天完成");
+    expect(notice).toHaveTextContent("核对具体截止时间");
+  });
+
   it("displays the saved study time when it is outside the standard options", () => {
     const plan = generateActionPlan({
       ...DEFAULT_PLAN_INPUT,

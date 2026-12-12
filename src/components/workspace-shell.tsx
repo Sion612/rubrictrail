@@ -22,6 +22,7 @@ import { useI18n, useLocalizedMessages } from "@/components/locale-provider";
 import { BRAND } from "@/lib/brand";
 import { workspaceEn, workspaceZhCN } from "@/lib/i18n/messages/workspace";
 import { trackerEn, trackerZhCN } from "@/lib/i18n/messages/tracker";
+import { courseLabel, localizeSystemText } from "@/lib/i18n/messages/views";
 import type { ProjectTrackerSummary } from "@/lib/project-tracker";
 import type { WorkflowState, WorkspaceView } from "@/lib/ui-types";
 
@@ -102,7 +103,7 @@ export function WorkspaceShell({
 }: WorkspaceShellProps) {
   const messages = useLocalizedMessages(workspaceEn, workspaceZhCN);
   const trackerMessages = useLocalizedMessages(trackerEn, trackerZhCN);
-  const { formatDate, formatNumber } = useI18n();
+  const { locale, formatDate, formatNumber } = useI18n();
   const backupInputRef = useRef<HTMLInputElement>(null);
   const backupMenuRef = useRef<HTMLDetailsElement>(null);
   const communityMenuRef = useRef<HTMLDetailsElement>(null);
@@ -120,7 +121,7 @@ export function WorkspaceShell({
     year: "numeric",
   });
   const nextTaskTitle = activeTrackerSummary.nextTask
-    ? activeTrackerSummary.nextTask.title
+    ? localizeSystemText(activeTrackerSummary.nextTask.title, locale)
     : trackerMessages.allComplete;
   const nextTaskDate = activeTrackerSummary.nextTask
     ? formatDate(new Date(`${activeTrackerSummary.nextTask.dueDate}T12:00:00`), {
@@ -185,7 +186,7 @@ export function WorkspaceShell({
           </button>
         ) : null}
         <div className="project-identity">
-          <span>{project.course}</span>
+          <span>{courseLabel(project.course, locale)}</span>
           {embedded && view !== "overview"
             ? <h1 tabIndex={-1}>{project.title}</h1>
             : <strong>{project.title}</strong>}

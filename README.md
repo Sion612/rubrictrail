@@ -34,12 +34,13 @@ Dashboard, v0.8.1 date semantics and v0.8.2 mobile/recovery polish, so they are
 not current visual certification. See the
 [visual QA report](./docs/VISUAL_QA_REPORT.md) for that
 historical scope and the [verification report](./docs/TEST_REPORT.md) for
-current functional and responsive evidence.
+the test results for the revisions listed there.
 
-## Try a draft check in this checkout
+## Check a draft without creating an assignment
 
-This preview is unreleased. The tagged demos and reports below describe their
-own revisions.
+For a quick tour, open the [browser demo](https://sion612.github.io/rubrictrail/)
+and try the fictional example. Tagged releases and verification reports below
+describe their own revisions.
 
 1. Choose **Start check** on **My assignments**. If you already imported a brief,
    use **Check a draft without a plan** on the confirmation form. Missing dates,
@@ -164,8 +165,7 @@ Plan remains focused on weekly hours, planning depth, rebalance, dependencies
 and task completion. Calendar dates remain target completion dates, not
 appointments, and `.ics` import may be stored by an external calendar
 provider. The v0.7.1 exact-main CI, Pages and public-smoke evidence remains
-recorded in [the verification report](./docs/TEST_REPORT.md); the public demo
-now follows the later verified v0.8.2 product revision described above.
+recorded in [the verification report](./docs/TEST_REPORT.md).
 
 ### v0.7.0: source editing, Calendar and local ICS
 

@@ -68,6 +68,38 @@ const uploadedProject: UploadedProject = {
 };
 
 describe("core view localization", () => {
+  it("displays the saved study time when it is outside the standard options", () => {
+    const plan = generateActionPlan({
+      ...DEFAULT_PLAN_INPUT,
+      weeklyHours: 19,
+      dueDate: DEFAULT_PLAN_INPUT.startDate,
+    });
+    const onRebalance = vi.fn();
+    render(
+      <LocaleProvider>
+        <ChineseControl />
+        <ActionPlanView
+          plan={plan}
+          assignment={{ ...uploadedProject, dueDate: plan.profile.dueDate }}
+          onRebalance={onRebalance}
+          onToggleTask={vi.fn()}
+          onNavigateDraft={vi.fn()}
+        />
+      </LocaleProvider>,
+    );
+
+    const hours = screen.getByTestId("weekly-hours");
+    expect(hours).toHaveValue("19");
+    fireEvent.click(screen.getByRole("button", { name: "switch-test-locale" }));
+    expect(hours).toHaveDisplayValue("每周 19 小时");
+    expect(screen.getByTestId("capacity-risk")).toHaveTextContent("每周学习时间");
+    fireEvent.click(screen.getByTestId("rebalance-plan"));
+    expect(onRebalance).toHaveBeenCalledWith(19, "standard");
+    fireEvent.change(hours, { target: { value: "12" } });
+    fireEvent.click(screen.getByTestId("rebalance-plan"));
+    expect(onRebalance).toHaveBeenLastCalledWith(12, "standard");
+  });
+
   it("switches system copy to Simplified Chinese without changing ids, progress, or uploaded text", () => {
     const onToggleTask = vi.fn();
     const plan = generateActionPlan(DEFAULT_PLAN_INPUT);

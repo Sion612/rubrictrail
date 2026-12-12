@@ -648,7 +648,7 @@ export const uploadedMessagesEn = {
   criteriaSummary: "{count} confirmed criteria · {weighting}",
   sourceRegister: "Source register",
   sourcesTitle: "Sources used for this project",
-  sourceWords: "{count} source words",
+  sourceCount: "Sources · {count}",
   sourceNotStored: "Full source text not stored",
   sourcePdfPages: "PDF · {count} pages",
   sourceExtractedKind: "{kind} · extracted text",
@@ -793,7 +793,7 @@ export const uploadedMessagesZhCN = {
   criteriaSummary: "{count} 个已确认评分项 · {weighting}",
   sourceRegister: "来源登记",
   sourcesTitle: "此项目使用的来源",
-  sourceWords: "来源共 {count} 字",
+  sourceCount: "共 {count} 个来源",
   sourceNotStored: "未保存完整来源正文",
   sourcePdfPages: "PDF · {count} 页",
   sourceExtractedKind: "{kind} · 提取文字",
@@ -1240,6 +1240,7 @@ export function localizeCriterionReference(criterionId: string, locale: Locale):
 }
 
 const SYSTEM_TEXT_ZH_CN: Readonly<Record<string, string>> = {
+  "This plan leaves Sundays free, so there is no study time scheduled by the deadline. Check the deadline and prioritise required tasks.": "当前计划周日不安排学习，截止前没有可排的学习时间。请核对截止日期，优先完成必做任务。",
   Understand: "理解要求",
   Frame: "确定框架",
   Diagnose: "诊断问题",
@@ -1449,8 +1450,11 @@ export function localizeSystemText(text: string, locale: Locale): string {
   const deadlinePassed = /^The deadline has passed with (.+) hours of work remaining\.$/u.exec(text);
   if (deadlinePassed) return `截止日期已过，仍有 ${deadlinePassed[1]} 小时工作未完成。`;
 
-  const capacity = /^The plan is (.+) hours over available capacity\. Increase to about (.+) hours per week or narrow the scope\.$/u.exec(text);
-  if (capacity) return `计划超出可用容量 ${capacity[1]} 小时。请将每周投入提高到约 ${capacity[2]} 小时，或缩小范围。`;
+  const capacity = /^The plan is (\d+) min short\. Choose (\d+) hours per week if you have that time\.$/u.exec(text);
+  if (capacity) return `计划还差 ${capacity[1]} 分钟。如果时间允许，可选择每周 ${capacity[2]} 小时。`;
+
+  const insufficient = /^The plan is (\d+) min short\. No weekly option covers the remaining work\. Check the deadline and prioritise required tasks\.$/u.exec(text);
+  if (insufficient) return `计划还差 ${insufficient[1]} 分钟。所有可选的每周学习时间都不足以完成剩余任务。请核对截止日期，优先完成必做任务。`;
 
   return text;
 }

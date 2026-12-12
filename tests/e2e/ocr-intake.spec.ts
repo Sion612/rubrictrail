@@ -45,6 +45,7 @@ test("keeps OCR runtime deferred for a text-only intake", async ({ page }) => {
 
 test("recognizes a fictional image locally and recovers from a damaged image", async ({
   browser,
+  browserName,
   page,
 }, testInfo) => {
   const appPath = process.env.PLAYWRIGHT_APP_PATH || "/";
@@ -52,6 +53,26 @@ test("recognizes a fictional image locally and recovers from a damaged image", a
   const unexpectedNetwork: string[] = [];
   const ocrResponses: string[] = [];
   const browserErrors: string[] = [];
+  const coreResponses: Promise<{ url: string; status: number }>[] = [];
+
+  // Firefox can omit importScripts() inside the worker from page response
+  // events. Check the actual HTTP status in its resource timing entries too.
+  if (browserName === "firefox") {
+    page.on("worker", (worker) => {
+      if (!worker.url().endsWith("/ocr/worker.min.js")) return;
+      coreResponses.push(worker.evaluate(() => new Promise<{ url: string; status: number }>((resolve) => {
+        const observer = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            if (entry instanceof PerformanceResourceTiming && entry.name.includes("/ocr/core/tesseract-core-")) {
+              observer.disconnect();
+              resolve({ url: entry.name, status: entry.responseStatus });
+            }
+          }
+        });
+        observer.observe({ type: "resource", buffered: true });
+      })));
+    });
+  }
 
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -102,6 +123,17 @@ test("recognizes a fictional image locally and recovers from a damaged image", a
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBe(true);
 
+  await page.getByTestId("check-before-planning").click();
+  await expect(page.getByText(/Image text can contain mistakes/u)).toBeVisible();
+  await page.getByRole("button", { name: "Review requirements" }).click();
+  await expect(page.locator("#review-heading")).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Add a missing requirement" })).toBeVisible();
+  await expect(page.getByText("damaged.png")).toHaveCount(0);
+  for (const response of await Promise.all(coreResponses)) {
+    const url = new URL(response.url);
+    expect(url.origin).toBe(expectedOrigin);
+    ocrResponses.push(`${response.status} ${url.pathname}`);
+  }
   expect(ocrResponses.some((entry) => entry.includes("/ocr/worker.min.js"))).toBe(true);
   expect(ocrResponses.some((entry) => entry.includes("tesseract-core-") && entry.startsWith("200"))).toBe(true);
   expect(ocrResponses.some((entry) => entry.includes("eng.traineddata.gz") && entry.startsWith("200"))).toBe(true);

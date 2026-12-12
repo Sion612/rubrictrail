@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { localizeSystemText } from "@/lib/i18n/messages/views";
 import {
   DEFAULT_PLAN_INPUT,
   DEFAULT_PLAN_TASK_TEMPLATES,
@@ -85,6 +86,75 @@ describe("generateActionPlan", () => {
     });
     expect(recovered.tasks.find((task) => task.id === "p2")?.completed).toBe(false);
     expect(recovered.tasks.find((task) => task.id === "p3")?.completed).toBe(false);
+  });
+});
+
+describe("capacity advice", () => {
+  const week = {
+    ...DEFAULT_PLAN_INPUT,
+    startDate: "2027-06-07",
+    asOfDate: "2027-06-07",
+    dueDate: "2027-06-13",
+    weeklyHours: 5,
+  };
+
+  it("explains a Sunday-only window without suggesting more hours or marking it past due", () => {
+    const plan = generateActionPlan({
+      ...week,
+      startDate: "2027-06-06",
+      asOfDate: "2027-06-06",
+      dueDate: "2027-06-06",
+    });
+    expect(plan.capacityRisk).toMatchObject({
+      deadlinePassed: false,
+      availableMinutes: 0,
+      shortfallMinutes: plan.remainingMinutes,
+    });
+    const message = plan.capacityRisk?.message ?? "";
+    expect(message).toContain("Sundays");
+    expect(message).not.toContain("hours per week");
+    expect(localizeSystemText(message, "zh-CN")).toContain("周日");
+    expect(plan.tasks[0].scheduledStartDate).toBe("2027-06-07");
+
+    const overdue = rebalanceActionPlan(plan, { asOfDate: "2027-06-07" });
+    expect(overdue.capacityRisk?.deadlinePassed).toBe(true);
+    expect(overdue.capacityRisk?.message).toContain("The deadline has passed");
+  });
+
+  it.each([
+    { baseMinutes: 390, required: 6.5, suggested: 8 },
+    { baseMinutes: 900, required: 15, suggested: 15 },
+  ])("suggests the smallest feasible setting for $required hours of work", ({
+    baseMinutes, required, suggested,
+  }) => {
+    const tasks = [{ ...DEFAULT_PLAN_TASK_TEMPLATES[0], baseMinutes }];
+    const plan = generateActionPlan(week, tasks);
+    const message = plan.capacityRisk?.message ?? "";
+    expect(plan.capacityRisk?.requiredWeeklyHours).toBe(required);
+    expect(message).toContain(`${suggested} hours per week`);
+    expect(localizeSystemText(message, "zh-CN")).toContain(`每周 ${suggested} 小时`);
+    const updated = rebalanceActionPlan(plan, { weeklyHours: suggested }, tasks);
+    expect(updated.status).toBe("on_track");
+    expect(updated.projectedFinishDate <= week.dueDate).toBe(true);
+  });
+
+  it.each([
+    { weeklyHours: 12, baseMinutes: 915, dueDate: week.dueDate },
+    { weeklyHours: 10, baseMinutes: 705, dueDate: week.startDate },
+    { weeklyHours: 19, baseMinutes: 705, dueDate: week.startDate },
+  ])("avoids impossible increases from $weeklyHours hours by $dueDate", ({
+    weeklyHours, baseMinutes, dueDate,
+  }) => {
+    const plan = generateActionPlan(
+      { ...week, weeklyHours, dueDate },
+      [{ ...DEFAULT_PLAN_TASK_TEMPLATES[0], baseMinutes }],
+    );
+    expect(plan.profile.weeklyHours).toBe(weeklyHours);
+    expect(plan.capacityRisk?.requiredWeeklyHours).toBeGreaterThan(15);
+    const message = plan.capacityRisk?.message ?? "";
+    expect(message).toContain("No weekly option");
+    expect(message).not.toContain("hours per week");
+    expect(localizeSystemText(message, "zh-CN")).toContain("每周学习时间");
   });
 });
 

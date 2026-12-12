@@ -1,0 +1,84 @@
+import { bareCriterionName, parseRubricCriterionLine, rubricHeading } from "@/lib/files/rubric-lines";
+import { withoutBullet } from "@/lib/files/text-matching";
+
+// Capture source instructions verbatim. The extra candidates are review hints
+// only. They must never populate the project's official rubric.
+export const INSTRUCTION_HEADING = /^(?:.{0,64}\b(?:must|should)(?:\s+(?:include|contain|cover|address))?|(?:submission |assessment |assignment |report )?requirements?|deliverables?|(?:作业|报告|提交|论文|写作)?要求|任务清单|(?:报告|论文|作业)?(?:应|须|需要|必须)(?:包含|包括)|请完成以下任务)\s*[:：]?\s*$/iu;
+export const INSTRUCTION = /^(?:please\s+)?(?:(?:(?:you|students?|your .{1,32}|the .{1,32})\s+)?(?:must|should|are required to|need to)\s+|(?:include|provide|compare|explain|justify|describe|identify|evaluate|discuss|analyse|analyze|cite|demonstrate|submit|attach|use at least|do not|write|recommend|outline|define|summari[sz]e)\s+|(?:submission|format|file type|deliverable)\s*[:：]|(?:请|必须|应当|不得|禁止|至少|包括|需(?:要)?|提交(?:格式|方式)|列出|分析|说明|描述|比较|讨论|解释|阐明|撰写|附上|引用(?:至少|不少于|三|两|\d)))/iu;
+const METADATA = /^(?:(?:assignment|assessment|title|course|module|deadline|due|submit by|length|word\s*(?:count|limit)|referencing|citation|rubric|criteria|weight|total)\b|(?:submission|submissions)\s+(?:opens?|date|deadline|closes?)|(?:submission\s*[:：]\s*)?\d+[\d.,/-]*\s*(?:words?|\w+\s+\d{4}|年|%|字)|(?:初稿|终稿|提交|作业)?截止|作业(?:名称|题目|标题)|标题|题目|字数|引用(?:格式|规范|要求)|参考文献格式|评分标准|合计|总计)/iu;
+// Word list numbering can be formatting rather than text. These verbs are
+// also common in prose, so only use them under an explicit instruction heading.
+const LIST_ACTION = /^(?:(?:draw|propose|create|construct|design|reflect|show|calculate|present|write|list|map|build|state|select|assess|give|outline|develop|illustrate|make)\b|绘制|画出|绘出|提出|设计|展示|概述|阐述|标注|写出|列举|选择|找出|运用|反思|评估|计算|制定|给出|构建|提供|总结|结合)/iu;
+const OBSERVATIONS = /^(?:case (?:pack|data|facts)|observations?|staff observations|background|案例数据|案例背景|观察记录)\s*[:：]?$/iu;
+
+interface SourceLine {
+  trimmed: string;
+  startOffset: number;
+  endOffset: number;
+}
+
+export function instructionLines<T extends SourceLine>(
+  lines: T[],
+  fileStarts: Set<number>,
+  rubricRanges: { startOffset: number; endOffset: number }[],
+  rubricHeadingPattern: RegExp,
+) {
+  const instructions: T[] = [];
+  const candidates: { line: T; name: string; weight: number | null }[] = [];
+  const files: T[][] = [];
+  for (const line of lines) {
+    if (!files.length || fileStarts.has(line.startOffset)) files.push([]);
+    files[files.length - 1].push(line);
+  }
+
+  for (const file of files) {
+    let inList = false;
+    let excludedSection = false;
+    const content = file.filter(({ trimmed }) => trimmed && !METADATA.test(trimmed));
+    // A short list with no headings can be intentional. Avoid promoting prose
+    // from a longer document, including case-study observations, into this list.
+    const plainList = content.every(({ trimmed }) =>
+      trimmed.length <= 120 && !/[:：]/u.test(trimmed) &&
+      (withoutBullet(trimmed) !== trimmed || !!bareCriterionName(trimmed)));
+    for (const [index, line] of file.entries()) {
+      const value = line.trimmed;
+      if (!value) continue;
+      if (value.length > 500) {
+        inList = false;
+        continue;
+      }
+      const heading = rubricHeading(value);
+      if (INSTRUCTION_HEADING.test(heading)) {
+        inList = true;
+        excludedSection = false;
+        continue;
+      }
+      if (OBSERVATIONS.test(heading) || rubricHeadingPattern.test(heading)) {
+        inList = false;
+        excludedSection = true;
+        continue;
+      }
+      if (rubricRanges.some((item) => item.startOffset < line.endOffset && item.endOffset > line.startOffset)) continue;
+      const name = withoutBullet(value);
+      const listed = name !== value;
+      if (!name || METADATA.test(name) || /[:：]$/u.test(name) || /^(?:分析结果显示|数据显示|统计表明)/u.test(name)) {
+        inList = false;
+        continue;
+      }
+      const parsed = parseRubricCriterionLine(value);
+      if (!excludedSection && parsed?.weight != null) {
+        candidates.push({ line, ...parsed });
+      } else if ((inList && (listed || LIST_ACTION.test(name) || bareCriterionName(name) ||
+                  file[index - 1]?.endOffset === line.startOffset)) ||
+                 (!excludedSection && INSTRUCTION.test(name))) {
+        instructions.push(line);
+      } else if (!excludedSection && (listed || plainList) && !/[%％]/u.test(value)) {
+        candidates.push({ line, name, weight: null });
+      } else {
+        inList = false;
+      }
+      if (instructions.length + candidates.length > 50) return { instructions, candidates };
+    }
+  }
+  return { instructions, candidates };
+}

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowRight, CalendarDays, CheckCircle2, Clock3, GitBranch, SlidersHorizontal } from "lucide-react";
 import type { ActionPlan, PlanningDepth } from "@/lib/domain";
 import type { CalendarExportAssignment } from "@/lib/icalendar";
-import { PLANNING_DEPTH_OPTIONS } from "@/lib/plan";
+import { PLANNING_DEPTH_OPTIONS, WEEKLY_HOURS_OPTIONS } from "@/lib/plan";
 import { useI18n, useLocalizedMessages } from "@/components/locale-provider";
 import {
   interpolateViewMessage,
@@ -96,6 +96,9 @@ export function ActionPlanView({
   ) => {
     setControlDraft({ ...controls, ...update, profileKey });
   };
+  const weeklyHoursOptions = WEEKLY_HOURS_OPTIONS.includes(plan.profile.weeklyHours)
+    ? WEEKLY_HOURS_OPTIONS
+    : [...WEEKLY_HOURS_OPTIONS, plan.profile.weeklyHours].sort((a, b) => a - b);
   const selectedPlanningDepth =
     PLANNING_DEPTH_OPTIONS.find(
       (option) => option.value === controls.planningDepth,
@@ -136,7 +139,7 @@ export function ActionPlanView({
         <label>
           <span>{messages.studyTime}</span>
           <select value={controls.weeklyHours} onChange={(event) => updateControls({ weeklyHours: Number(event.target.value) })} data-testid="weekly-hours">
-            {[5, 8, 10, 12, 15].map((hours) => <option key={hours} value={hours}>{interpolateViewMessage(messages.hoursWeek, { hours: formatNumber(hours) })}</option>)}
+            {weeklyHoursOptions.map((hours) => <option key={hours} value={hours}>{interpolateViewMessage(messages.hoursWeek, { hours: formatNumber(hours) })}</option>)}
           </select>
         </label>
         <div className="plan-control-field">

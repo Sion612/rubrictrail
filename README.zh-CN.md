@@ -15,7 +15,11 @@ RubricTrail 是一个本地优先的作业规划工具。它把作业说明和�
 或付费服务。选中的文件内容、文件名和项目状态保留在浏览器中；GitHub Pages
 仍会像普通网站托管服务一样接收页面和静态资源请求信息。
 
-> v0.8.2 已正式发布。annotated tag object
+![独立检查中的原文要求、草稿段落与自查笔记](./docs/assets/draft-check-zh.png)
+
+v0.9.0 可以从首页或作业确认页直接检查草稿。上图使用内置虚构示例和一条自查笔记。
+
+> 历史版本 v0.8.2 的 annotated tag object
 > `9424dd50a73fa63bf6565c4994f9e50b71c3ba49` 精确指向提交
 > `e1b6ff6e7fd12096411e450335220383d9d4a22c`，并已发布
 > [GitHub Release](https://github.com/Sion612/rubrictrail/releases/tag/v0.8.2)。
@@ -23,11 +27,8 @@ RubricTrail 是一个本地优先的作业规划工具。它把作业说明和�
 > 与 [final Pages 部署](https://github.com/Sion612/rubrictrail/actions/runs/33325695189)
 > 均已通过；这些发布事实绑定于标签，不会因默认分支以后继续前进而失效。
 
-仓库当前保存的桌面与移动截图只是历史作业工作区参考，早于 v0.8 **我的作业**
-Dashboard、v0.8.1 日期语义和 v0.8.2 移动端/恢复修正，不代表当前视觉或全浏览器认证。
-各版本的功能与响应式测试结果见
-[验证报告](./docs/TEST_REPORT.md)，历史截图范围见
-[视觉 QA 报告](./docs/VISUAL_QA_REPORT.md)。
+旧版作业工作区截图和测试结果对应各自记录的版本，详见
+[验证报告](./docs/TEST_REPORT.md)和[视觉 QA 报告](./docs/VISUAL_QA_REPORT.md)。
 
 ## 适合谁
 

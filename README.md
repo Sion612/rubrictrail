@@ -26,15 +26,11 @@ criterion, or predict a grade.
 > are runnable without an account, API key or paid service. The public demo is a
 > separately built static export with no Live API routes.
 
-![RubricTrail rubric workspace](./docs/assets/rubrictrail-workspace.png)
+![A checklist showing a source requirement, a draft passage and a private note](./docs/assets/draft-check-en.png)
 
-The screenshot above and the saved mobile viewport are historical
-assignment-workspace references. They predate the v0.8 **My Assignments**
-Dashboard, v0.8.1 date semantics and v0.8.2 mobile/recovery polish, so they are
-not current visual certification. See the
-[visual QA report](./docs/VISUAL_QA_REPORT.md) for that
-historical scope and the [verification report](./docs/TEST_REPORT.md) for
-the test results for the revisions listed there.
+The screenshot shows the fictional example with a self-check note. The
+[older workspace screenshots](./docs/VISUAL_QA_REPORT.md) and
+[verification report](./docs/TEST_REPORT.md) cover their recorded revisions.
 
 ## Check a draft without creating an assignment
 
@@ -72,7 +68,18 @@ point values carries them into the checklist and its text export. Compare them
 with the source excerpts. Percentage fields stay blank until percentages are
 supplied. Distinguish repeated names if the original gives different marks.
 
+The checklist also looks for explicit directions after the last recognised
+rubric row, such as "Attach a transcript" or "Cite at least three sources".
+These lines carry no marks. Use a separate **Submission requirements**
+heading for less direct instructions and check the list against your brief.
+
 ## What works today
+
+### v0.9.0 · Independent draft checks
+
+Start a check without a saved project, review each requirement against
+its original wording, and export notes before leaving. You can also start
+from the assignment confirmation form when dates or weights are missing.
 
 ### v0.8.2: sharing, recovery and mobile reliability
 

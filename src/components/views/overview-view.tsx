@@ -307,7 +307,7 @@ export function OverviewView({ analysis, onOpenEvidence, onNavigate }: OverviewV
       <header className="overview-hero">
         <div className="overview-hero__copy">
           <span className="overview-hero__eyebrow">{messages.decoded}</span>
-          <h1>{analysis.title}</h1>
+          <h1 tabIndex={-1}>{analysis.title}</h1>
           <p>
             {localizeSampleOverviewFact(
               analysis.id,

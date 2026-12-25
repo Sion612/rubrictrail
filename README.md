@@ -26,12 +26,136 @@ criterion, or predict a grade.
 > are runnable without an account, API key or paid service. The public demo is a
 > separately built static export with no Live API routes.
 
-![RubricTrail rubric workspace](./docs/assets/rubrictrail-workspace.png)
+![A checklist showing a source requirement, a draft passage and a private note](./docs/assets/draft-check-en.png)
 
-The production screenshot above and the mobile viewport are reviewed in
-[the visual QA report](./docs/VISUAL_QA_REPORT.md).
+The screenshot shows the fictional example with a self-check note. The
+[older workspace screenshots](./docs/VISUAL_QA_REPORT.md) and
+[verification report](./docs/TEST_REPORT.md) cover their recorded revisions.
+
+## Check a draft without creating an assignment
+
+For a quick tour, open the [browser demo](https://sion612.github.io/rubrictrail/)
+and try the fictional example. Tagged releases and verification reports below
+describe their own revisions.
+
+1. Choose **Start check** on **My assignments**. If you already imported a brief,
+   use **Check a draft without a plan** on the confirmation form. Missing dates,
+   word counts and incomplete weights do not block this route.
+2. Add a brief or rubric and, optionally, a draft. Use **Use example** on the
+   direct route for fictional content. For a mixed file selection, review the
+   names and choose whether to use only the readable files.
+3. Choose **Review requirements**. Open a row to compare the original excerpt
+   with a possible passage in the draft. Use **Locate in draft** and **Back to
+   checklist** to move between them. Choose **Edit item** to correct a reading
+   error. You can still inspect the original and restore the wording. The
+   correction keeps notes and clears the tick only on that item. Add missed
+   items and remove irrelevant ones.
+   Checkboxes record your own decisions. Shared words cannot establish that a
+   requirement is met.
+4. Keep your own notes. Refreshing after a draft edit clears ticks and keeps
+   notes. Changing the source can replace the list and notes. Use **Save
+   checklist** before leaving to download your requirements, review status
+   and notes as plain text. The export excludes matching draft passages. Treat
+   it as private.
+
+The check runs inside the tab. It creates no assignment, saves no draft or
+review in the workspace, and uses no Live API. Each box accepts up to 100,000
+UTF-16 code units and 10,000 lines, with up to 50 checklist items. An import
+with no recognised items accepts one manual requirement per line. Confirm any
+candidate date against the course source. The plan stores a calendar day. Time
+and zone in a source excerpt still need your attention. A rubric with explicit
+point values carries them into the checklist and its text export. Compare them
+with the source excerpts. Percentage fields stay blank until percentages are
+supplied. Distinguish repeated names if the original gives different marks.
+
+The checklist also looks for explicit directions after the last recognised
+rubric row, such as "Attach a transcript" or "Cite at least three sources".
+These lines carry no marks. Use a separate **Submission requirements**
+heading for less direct instructions and check the list against your brief.
 
 ## What works today
+
+### v0.9.0 · Independent draft checks
+
+Start a check without a saved project, review each requirement against
+its original wording, and export notes before leaving. You can also start
+from the assignment confirmation form when dates or weights are missing.
+
+### v0.8.2: sharing, recovery and mobile reliability
+
+v0.8.2 lets an explicit **New assignment** or **Restore as new** operation
+reactivate a strictly cleared workspace without reviving deleted projects. It
+also keeps the Project Tracker summary readable at 320 px in English and
+Simplified Chinese.
+
+The GitHub Pages demo now publishes one exact canonical URL, same-origin Open
+Graph/Twitter preview image and favicon, project-level robots guidance, and a
+one-URL sitemap. These Pages-only files do not add a false canonical to the
+self-hostable application, send project content to another service, or
+guarantee indexing, ranking, link-preview refresh or adoption.
+
+v0.8.2 is published. Its annotated tag object
+`9424dd50a73fa63bf6565c4994f9e50b71c3ba49` resolves to exact commit
+`e1b6ff6e7fd12096411e450335220383d9d4a22c`, and the
+[GitHub Release](https://github.com/Sion612/rubrictrail/releases/tag/v0.8.2)
+records the released state. That exact tagged revision passed
+[final main CI](https://github.com/Sion612/rubrictrail/actions/runs/33325380028),
+[final Pages deployment](https://github.com/Sion612/rubrictrail/actions/runs/33325695189),
+and an independent public Chromium smoke using fictional data. The release
+adds no persistence migration, backup-format change, dependency upgrade,
+analytics, account or remote storage. Dated Firefox and Playwright WebKit
+evidence remains limited to its recorded revision; WebKit is not Safari and
+is not blanket browser certification. See the
+[verification report](./docs/TEST_REPORT.md) for the complete chronology and
+evidence boundaries.
+
+### v0.8.1: real-time Calendar status
+
+v0.8.1 separates the stable date used to generate an Action Plan from the
+browser-local date used for live status. **Today** now advances with the
+browser's local calendar date, while Calendar, Project Tracker, Dashboard and
+**Up Next** classify incomplete targets against that same transient date.
+Existing task target dates do not slide as time passes: the fictional sample
+uses its fixed sample baseline, and an uploaded project normalizes its already
+supported persisted creation instant to a stable UTC calendar date. The
+original creation timezone was never persisted.
+
+v0.8.1 is published. Its annotated tag resolves to
+`39eedac6a04a0b955184e26a7148ccb21efb742d`, and the
+[GitHub Release](https://github.com/Sion612/rubrictrail/releases/tag/v0.8.1)
+records the released state. That exact tagged revision passed
+[final main CI](https://github.com/Sion612/rubrictrail/actions/runs/32644021633)
+and [final Pages deployment](https://github.com/Sion612/rubrictrail/actions/runs/32644355890).
+These release facts remain tied to the tag even if the default branch later
+advances. See the [verification report](./docs/TEST_REPORT.md) for the initial
+main failure, test-only correction and complete chronology.
+
+### v0.8.0: multi-assignment workspace
+
+v0.8.0 makes **My Assignments** the product home. Assignment
+cards show real deadlines, progress, next targets, and blocked/overdue counts;
+**Up Next** orders actionable work derived from the assignments' existing
+Action Plans. **New assignment** starts an upload, pasted-details flow, or a
+single-project backup restore as a new independent assignment.
+
+Opening a card enters that assignment's unchanged five-stage workflow. Brief,
+Rubric, Plan, Check, Progress, Project Tracker, Calendar, `.ics`, drafts,
+sources, manual locators, and backup remain assignment-level. The Dashboard is
+not a sixth workflow stage, and this release adds neither manual tasks nor a
+global Calendar.
+
+Existing valid v0.7.1 browser data is migrated into one assignment through a
+journaled, verified operation. The legacy values remain untouched until the
+user explicitly confirms cleanup. Each assignment then uses an isolated local
+record beneath a small workspace index; Web Locks remain mandatory for
+authoritative mutation, and conflicting older-tab writes fail visibly.
+
+v0.8.0 passed exact-head and exact-main CI, exact-SHA Pages deployment and
+independent public-demo verification before the annotated tag and
+[GitHub Release](https://github.com/Sion612/rubrictrail/releases/tag/v0.8.0)
+were published on 20 August 2026. See the
+[verification report](./docs/TEST_REPORT.md) for exact revisions, runs and
+evidence boundaries.
 
 ### v0.7.1: Project Tracker, source editing and local ICS
 
@@ -47,9 +171,8 @@ project state.
 Plan remains focused on weekly hours, planning depth, rebalance, dependencies
 and task completion. Calendar dates remain target completion dates, not
 appointments, and `.ics` import may be stored by an external calendar
-provider. The public Pages demo now serves the merged v0.7.1 revision; exact
-main CI, Pages and public-smoke evidence is recorded in
-[the verification report](./docs/TEST_REPORT.md).
+provider. The v0.7.1 exact-main CI, Pages and public-smoke evidence remains
+recorded in [the verification report](./docs/TEST_REPORT.md).
 
 ### v0.7.0: source editing, Calendar and local ICS
 
@@ -103,8 +226,10 @@ language-specific page.
    unknown values blank. RubricTrail stores those criteria as `number | null`
    and uses the same neutral planning baseline for every criterion; this is not
    a claim that they earn equal marks.
-6. Create a compact project saved only in the current browser.
-7. Work through **Brief → Rubric → Plan → Check → Progress**.
+6. Create a compact assignment saved only in the current browser. Use **New
+   assignment** from the Dashboard to add another independent assignment.
+7. Open an assignment and work through **Brief → Rubric → Plan → Check →
+   Progress**.
 
 The custom workflow includes:
 
@@ -131,8 +256,9 @@ The custom workflow includes:
 - criterion-by-criterion self-checks for visible, explained and traceable
   evidence;
 - a final human submission checklist;
-- a revisioned authoritative browser record containing the v3 state payload,
-  with validated migration from v2 and the earlier sample-state format;
+- a revisioned, namespaced browser record per assignment containing the v3
+  state payload, with journaled migration from the v0.7.1 single-project record
+  and validated legacy migration from v2 and the earlier sample-state format;
 - deep local-state validation, recovery messaging and visible storage failures;
 - exclusive Web Locks coordination so concurrent current-version writes from the
   same observed revision cannot both win;
@@ -159,11 +285,13 @@ verified proof—compare the original before relying on it.
 
 ### Back up or restore a project
 
-Use **Project backup → Download backup** in the workspace to save a
-`*.rubrictrail.json` file. The welcome screen can restore that file on the same
-or another device. RubricTrail previews the project name, export time and
-replacement scope before restoring it, validates both file and project versions,
-and writes the imported state before changing the open workspace.
+Use **Project backup → Download backup** inside an assignment to save one
+`*.rubrictrail.json` file. The Dashboard can restore that file as a new
+assignment, while assignment storage management can explicitly replace only
+the selected assignment. RubricTrail previews the project name, export time and
+exact scope before restoring it, validates both file and project versions, and
+writes the imported state before changing authority. There is no
+whole-workspace backup in v0.8.0.
 State-v3 backups remain separate from the outer backup-format version. Valid v2
 uploaded custom projects and backups migrate to v3 with their complete numeric
 weights preserved; sample and empty state migrate without an uploaded rubric.
@@ -174,26 +302,26 @@ mark. The four values previously exposed by the interface keep the same task
 gates and time multipliers, so this wording correction does not silently
 reschedule an existing supported profile.
 Newer unsupported versions still fail with an upgrade message rather than being
-guessed at. Browser persistence now uses the authoritative
-`rubrictrail.project.store.v1` record, whose format is separate from the state-v3
-and backup protocols. Each successful mutation takes the exclusive
-`rubrictrail.project.store.v1` Web Lock, compares the complete observed baseline,
-then writes the next monotonic revision as either an active project or a cleared
-tombstone. Two writes, or a write and clear, starting from the same revision
-therefore serialize and only the first can succeed; the other reports a conflict.
+guessed at. Browser persistence now uses `rubrictrail.workspace.index.v1` plus
+one strict record per assignment under the authoritative workspace ID and
+generation. Cross-key membership and destructive changes use a bounded digest
+journal; content edits replace only the affected assignment record. A
+content-free storage reserve is maintained for recovery operations, and the
+last-opened preference is best effort rather than authority. All authoritative
+mutations take the exclusive `rubrictrail.project.store.v1` Web Lock and recheck
+exact index, project, and legacy baselines after acquisition.
 
-The older `rubrictrail.project.v3`, `rubrictrail.project.v2` and
-`proofline.project.v1` values are retained during normal saves and migration.
-The authoritative record fingerprints their exact bytes. If one parseable
-legacy value later changes, RubricTrail can present it as an older-tab recovery
-candidate without making that value authoritative automatically. An explicit
-project reset instead writes a content-free guard, removes all three compatibility
-values, verifies the deletion and keeps only a content-free cleared tombstone.
-This coordination is an application protocol over Web Storage, not a claim that
-`localStorage` itself provides transactions or atomic compare-and-swap.
+The previous authoritative record plus `rubrictrail.project.v3`,
+`rubrictrail.project.v2`, and `proofline.project.v1` values are retained during
+first migration. The workspace index fingerprints their exact bytes. If an
+older tab later changes one, RubricTrail pauses affected mutations and offers
+explicit import-as-new, replace-selected, baseline acceptance, or privacy
+cleanup choices as appropriate; it never silently selects a winner. This is an
+application recovery protocol over Web Storage, not a claim that a Web Lock or
+`localStorage` makes multiple keys transactional.
 
 If Web Locks are unavailable or lock acquisition fails, RubricTrail fails closed:
-it can still read the saved project, but it does not write or reset browser state.
+it can still read validated assignments, but it does not mutate workspace state.
 New edits remain only in that tab, and the interface asks the user to keep one tab
 open and download a backup before closing. Autosave waits 250 ms; hidden-page and
 `pagehide` handlers make an additional best-effort flush attempt, but an immediate
@@ -262,6 +390,14 @@ the same boundary is published at
 <https://sion612.github.io/rubrictrail/> after the exact `main` revision passes
 all required CI checks.
 
+Canonical, Open Graph/Twitter, favicon, crawler and sitemap metadata belongs
+only to that GitHub Pages demo. The social image is generated locally from the
+repository's fictional sample screenshot; no analytics, tracking or remote
+asset was added. The self-hostable Node application does not inherit the Pages
+canonical. Because this project is published beneath `/rubrictrail/`, its
+generated `/rubrictrail/robots.txt` cannot replace or control the user site's
+origin-root <https://sion612.github.io/robots.txt>.
+
 ## Verification
 
 Run the non-browser gate:
@@ -282,7 +418,7 @@ browser job creates a separate production build and sets
 `PLAYWRIGHT_PRODUCTION=true`, causing Playwright to exercise that artifact
 through `next start`.
 
-Current v0.6.0 runtime, static-export and test-code verification on 15 August
+Historical v0.6.0 runtime, static-export and test-code verification on 15 August
 2026 ([exact main commit `67ff04a`, GitHub Actions run
 31880978874](https://github.com/Sion612/rubrictrail/actions/runs/31880978874)):
 
@@ -326,8 +462,9 @@ flowchart LR
   P["Pasted brief + optional rubric"] --> T["Strict bounded TXT parser"]
   R --> C["User confirmation"]
   T --> C
-  C --> D["Compact local project"]
-  D --> E["Brief + rubric trail"]
+  C --> D["Compact local assignment"]
+  D --> W["Workspace index + isolated project record"]
+  W --> E["Brief + rubric trail"]
   D --> F["Deterministic plan engine"]
   E --> G["Manual evidence self-check"]
   F --> H["Progress + final gates"]
@@ -342,7 +479,8 @@ Core modules:
 
 | Area | Main files |
 | --- | --- |
-| App orchestration | `src/components/rubrictrail-app.tsx` |
+| App orchestration | `src/components/multi-assignment-workspace/workspace-activation-root.tsx`, `src/components/rubrictrail-app.tsx` |
+| Workspace persistence and recovery | `src/lib/workspace-storage/` |
 | Local file parsing | `src/lib/files/parse-assignment-files.ts` |
 | Uploaded project model and plan templates | `src/lib/uploaded-project.ts` |
 | Dependency-aware scheduling | `src/lib/plan.ts` |
@@ -406,11 +544,19 @@ Read [SECURITY.md](./SECURITY.md) before deployment.
   meaning of the rubric or the likelihood of a grade.
 - The self-check records the user's judgment; it does not validate argument
   quality or source correctness.
-- There is no account, automatic sync, collaboration or multi-project dashboard;
-  moving data requires an explicit local backup and restore. Detected external
-  changes pause autosave, but simultaneous edits are not automatically merged
-  even though current-version mutations are serialized with an exclusive Web
-  Lock. Without Web Locks, changes remain tab-only and require a manual backup.
+- There is no account, automatic sync, collaboration, whole-workspace backup,
+  reminder service, provider sync, or global Calendar. Backups remain
+  single-assignment files. Detected external changes pause affected mutation,
+  but simultaneous edits are not automatically merged even though
+  current-version mutations serialize through one exclusive Web Lock. Without
+  Web Locks, changes remain tab-only and require a manual backup.
+- Workspace record thresholds are product policy rather than a browser quota
+  guarantee: compaction is recommended at 64 tombstones, storage management is
+  warned at 80 total records, growth blocks at 96, and one generation cannot
+  exceed 100 records. Browser `localStorage` capacity and eviction vary.
+- A still-open v0.7.x tab can rewrite a retained compatibility key. v0.8.0
+  detects that drift and requires an explicit recovery choice, but cannot stop
+  old code that is already running.
 - Close-time saving is best effort: the final debounced edit may be lost if the
   page or browser is terminated before its asynchronous save completes.
 - Local-first describes where assignment content is processed and persisted; it

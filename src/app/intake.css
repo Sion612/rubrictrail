@@ -1,0 +1,232 @@
+/* The workspace supplies navigation. Give inputs priority over sample and recovery help. */
+.welcome-shell.intake-embedded {
+  display: block;
+  min-height: auto;
+  background: transparent;
+}
+
+.intake-shortcut {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+  padding: clamp(1rem, 2.5vw, 2rem);
+  border: 1px solid var(--line-strong);
+  border-radius: 15px;
+  background: var(--teal-pale);
+}
+.intake-shortcut > div:first-child { flex: 1 1 24rem; min-width: 0; }
+.intake-shortcut p { margin: 0.35rem 0 0; color: var(--muted); }
+.intake-shortcut .welcome-backup-restore { margin: 0; padding: 0; border: 0; }
+.intake-embedded .intake-shortcut .welcome-backup-restore strong { font-size: 1.3rem; }
+.intake-shortcut > .button, .intake-shortcut .welcome-backup-restore .button {
+  background: var(--teal);
+  color: white;
+  padding-inline: 1rem;
+  border: 0;
+  line-height: 1.3;
+}
+.intake-shortcut .welcome-backup-restore:focus-within .button,
+.intake-shortcut > .button:focus {
+  outline: 3px solid var(--teal-dark);
+  outline-offset: 3px;
+}
+
+.intake-embedded .welcome-grid {
+  grid-template-columns: minmax(0, 2.15fr) minmax(16rem, 1fr);
+  padding: clamp(1.25rem, 2.5vw, 2rem);
+  gap: clamp(1.25rem, 2.5vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--surface);
+  align-items: start;
+}
+
+.intake-embedded .welcome-workbench {
+  min-width: 0;
+  max-width: none;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.intake-embedded .welcome-copy {
+  padding-left: clamp(1.25rem, 2.5vw, 2rem);
+  border-left: 1px solid var(--line);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.intake-embedded .welcome-copy h1 {
+  font-size: clamp(1.45rem, 2.45vw, 2rem);
+  line-height: 1.14;
+  font-weight: 720;
+}
+.intake-embedded .welcome-lede { font-size: 1rem; line-height: 1.5; margin-bottom: 1.25rem; }
+.intake-embedded .welcome-copy > .button {
+  width: 100%;
+  min-height: 48px;
+  color: var(--teal);
+  border-color: var(--teal);
+  font-size: 1rem;
+  line-height: 1.3;
+  padding-inline: 0.8rem;
+}
+.intake-embedded .welcome-copy .mode-indicator { margin-top: 1.25rem; }
+.intake-embedded .welcome-guidance { margin-top: 1rem; }
+.intake-embedded .welcome-guidance summary { color: var(--teal-dark); font-weight: 700; cursor: pointer; padding-block: 0.55rem; }
+.intake-embedded .welcome-guidance .welcome-flow {
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0.8rem 0;
+  border-top: 0;
+  border-left: 1px solid var(--line);
+}
+.intake-embedded .welcome-guidance li { display: grid; grid-template-columns: 2rem minmax(0,1fr); padding: 0 0 0.8rem 1rem; }
+.intake-embedded .welcome-guidance li::before { top: 7px; left: -4px; }
+.intake-embedded .welcome-guidance small { font-size: 0.84rem; }
+.intake-embedded .workbench-heading h2 { font-size: clamp(1.45rem, 2.55vw, 2.05rem); font-weight: 760; }
+.intake-embedded .workbench-heading > svg { display: none; }
+.intake-embedded .workbench-heading p:last-child { font-size: 1rem; }
+.intake-embedded .intake-mode-picker {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-radius: 10px;
+  border: 1px solid var(--line-strong);
+  padding: 3px;
+  gap: 2px;
+  margin-bottom: 1.4rem;
+}
+.intake-embedded .intake-mode-picker > button {
+  background: transparent;
+  border: 1px solid transparent;
+  min-height: 48px;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.intake-embedded .intake-mode-picker > button:hover { background: var(--canvas); }
+.intake-embedded .intake-mode-picker > button.is-active { background: var(--teal-pale); color: var(--teal-dark); }
+.intake-embedded .intake-mode-picker strong { color: currentColor; font-size: 1.03rem; }
+.intake-embedded .intake-mode-picker small { display: none; }
+.intake-embedded .intake-mode-picker svg { flex-shrink: 0; }
+.intake-embedded .upload-zone {
+  border-color: var(--line-strong);
+  background: var(--canvas);
+  padding: 2rem 1.5rem;
+}
+.upload-zone { position: relative; }
+.upload-zone .button:not(:disabled)::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  cursor: pointer;
+}
+.upload-zone .button:not(:disabled):active { transform: none; }
+.upload-zone[aria-disabled="false"]:hover, .intake-embedded .upload-zone.is-dragging {
+  border-color: var(--teal);
+  background: var(--teal-pale);
+}
+.intake-embedded .upload-zone h3 { font-size: 1.28rem; margin-bottom: 0.6rem; }
+.intake-embedded .upload-zone p { font-size: 0.92rem; max-width: 32rem; }
+.intake-embedded .paste-intake {
+  border: none;
+  padding: 0;
+  background: transparent;
+}
+.intake-embedded .paste-intake-heading { display: block; margin-bottom: 0.85rem; }
+.intake-embedded .paste-intake-heading h3 { font-size: 1.24rem; }
+.intake-embedded .paste-intake-heading > svg { display: none; }
+.intake-embedded .paste-intake-heading p, .intake-embedded .paste-intake textarea + small,
+.intake-embedded .privacy-row p, .intake-embedded .welcome-copy .compact-alert p,
+.intake-embedded .welcome-backup-restore p, .intake-embedded .integrity-note p { font-size: 0.85rem; line-height: 1.48; }
+.intake-embedded .welcome-backup-restore strong, .intake-embedded .welcome-backup-restore .button,
+.intake-embedded .paste-intake > label { font-size: 0.95rem; }
+.intake-embedded .paste-intake textarea { border-radius: 10px; min-height: 7.5rem; font-size: 1rem; border-color: var(--line-strong); }
+.intake-embedded .paste-intake-actions button,
+.intake-embedded .upload-zone .button,
+.uploaded-summary .button { font-size: 0.96rem; line-height: 1.25; min-height: 46px; }
+.intake-embedded .welcome-footer { margin-top: 1.5rem; gap: 0.5rem; padding: 0.8rem 0; flex-wrap: wrap; }
+.intake-embedded .compact-alert {
+  margin-top: 1rem;
+  background: var(--canvas);
+  border: 0;
+  color: var(--muted);
+}
+
+.uploaded-summary .summary-header {
+  min-height: 45px;
+  height: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.uploaded-summary .summary-header > button { padding-left: 0.25rem; }
+.uploaded-summary .summary-content {
+  width: 100%;
+  max-width: 72rem;
+  padding: clamp(1rem, 2.5vw, 2rem);
+  margin-top: 0.75rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  overflow-wrap: anywhere;
+}
+.uploaded-summary .summary-intro {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  align-items: center;
+  border: none;
+  padding: 0;
+}
+.uploaded-summary .summary-intro > svg { display: none; }
+.uploaded-summary .summary-intro h1 { font-size: clamp(1.45rem, 2.6vw, 2.05rem); font-weight: 760; }
+.uploaded-summary .summary-intro .button { justify-self: start; color: var(--teal); border-color: currentColor; }
+.uploaded-summary .source-strip { padding: 0.9rem; margin: 1.3rem 0; border-radius: 9px; }
+.uploaded-summary .source-strip span, .uploaded-summary .source-evidence-note,
+.uploaded-summary .weighting-mode-fieldset > p,
+.uploaded-summary .weighting-mode-options small, .uploaded-summary .rubric-editor-row label > small,
+.uploaded-summary .confirm-field small { font-size: 0.85rem; }
+.uploaded-summary .confirm-field-grid label > span, .uploaded-summary .rubric-editor-row label > span,
+.uploaded-summary .weighting-mode-options strong { font-size: 0.95rem; }
+.uploaded-summary .confirm-field input, .uploaded-summary .rubric-editor-row input,
+.uploaded-summary .rubric-editor-row select { min-width: 0; border-color: var(--line-strong); font-size: 1rem; }
+.uploaded-summary .confirm-fields, .uploaded-summary .rubric-detection {
+  border-top: 1px solid var(--line);
+  margin-top: 1.4rem;
+}
+.uploaded-summary .unspecified-citation { align-self: start; color: var(--teal-dark); }
+.uploaded-summary .deadline-sources { font-size: 0.9rem; min-width: 0; }
+.deadline-sources > div { margin: 0.45rem 0; }
+.deadline-sources .button { margin-top: 0.5rem; }
+.deadline-sources .button[aria-pressed=true] { background: var(--teal-pale); border-color: var(--teal); }
+.uploaded-summary .source-evidence-note blockquote { background: var(--canvas); overflow-wrap: anywhere; }
+.brief-requirements { margin-top: 1rem; }
+.brief-requirements summary { cursor: pointer; padding-block: 0.65rem; font-weight: 700; color: var(--teal-dark); }
+.brief-requirements small { display: block; color: var(--muted); }
+.brief-requirements li { margin-block: 0.65rem; }
+.uploaded-summary .summary-actions { flex-wrap: wrap; }
+.uploaded-summary .confirm-errors .button { margin-top: 1rem; }
+
+@media (max-width: 860px) {
+  .intake-embedded .welcome-grid { grid-template-columns: minmax(0, 1fr); }
+  .intake-embedded .welcome-copy { padding: 1.4rem 0 0; border-left: 0; border-top: 1px solid var(--line); max-width: none; }
+  .uploaded-summary .summary-intro { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 540px) {
+  .intake-embedded .welcome-grid { padding: 1rem; }
+  .intake-embedded .intake-mode-picker > button { padding: 0.5rem 0.2rem; gap: 0.25rem; }
+  .intake-embedded .intake-mode-picker strong { font-size: 0.93rem; }
+  .intake-embedded .intake-mode-picker svg { display: none; }
+  .intake-embedded .upload-zone { padding: 1.15rem 0.75rem; }
+  .intake-embedded .welcome-copy h1 { font-size: 1.45rem; }
+  .uploaded-summary .summary-intro .button { width: 100%; }
+  .uploaded-summary .summary-actions { flex-direction: column-reverse; }
+  .uploaded-summary .summary-actions .button { width: 100%; }
+  .uploaded-summary .rubric-editor-row { gap: 0.55rem; grid-template-columns: 24px minmax(0,1fr) 36px; }
+  .uploaded-summary .rubric-editor-row .manual-source-locator { grid-template-columns: minmax(0, 1fr); }
+}

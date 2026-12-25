@@ -71,9 +71,10 @@ import {
   invalidateUploadedReviewAfterLocatorChange,
   isConfirmedUploadedReview,
   manualSourceLocatorsEqual,
-  todayIso,
 } from "@/lib/uploaded-project";
 import { deriveProjectTrackerSummary } from "@/lib/project-tracker";
+import { projectPlanningBaselineDate } from "@/lib/project-planning-date";
+import { useBrowserLocalDate } from "@/components/use-browser-local-date";
 import type {
   AssignmentFileIntakeError,
   AssignmentIntakeMode,
@@ -454,8 +455,8 @@ function backupProjectDetails(
   ].join("\n");
 }
 
-function planStartFor(dueDate: string, today: string): string {
-  return dueDate < today ? dueDate : today;
+function planStartFor(dueDate: string, planningBaselineDate: string): string {
+  return dueDate < planningBaselineDate ? dueDate : planningBaselineDate;
 }
 
 interface PersistenceWarningState {
@@ -464,6 +465,63 @@ interface PersistenceWarningState {
 }
 
 type PersistenceFlushOutcome = "saved" | "blocked" | "failed";
+
+export type WorkspaceControlledOperationResult =
+  | boolean
+  | void
+  | Promise<boolean | void>;
+
+export interface ExistingWorkspaceSession {
+  mode: "existing";
+  projectId: string;
+  /**
+   * Changes only when the workspace has committed a new authoritative state
+   * for this same project ID. Ordinary parent renders must preserve this value
+   * so queued local edits are not rehydrated away.
+   */
+  authorityEpoch: number;
+  project: PersistedProjectState;
+  /**
+   * Queues a synchronous project-state change. Returning false means that a
+   * lifecycle operation has frozen this assignment and the UI must not mutate
+   * its local copy.
+   */
+  onProjectChange: (next: PersistedProjectState) => boolean | void;
+  /** Flushes the pending project record through the workspace coordinator. */
+  onFlush: () => Promise<PersistenceFlushOutcome>;
+  /** Replaces this assignment only after the workspace lifecycle layer commits it. */
+  onReplaceProject: (next: PersistedProjectState) => WorkspaceControlledOperationResult;
+  /** Opens the workspace lifecycle UI; this assignment surface never deletes directly. */
+  onRequestManagement: () => void;
+  /** Returns to the assignment chooser without mutating the selected project. */
+  onStartOwnProject?: () => void;
+}
+
+export interface NewWorkspaceSession {
+  mode: "new";
+  initialIntakeMode: AssignmentIntakeMode;
+  /** Opens the backup picker as the initial creation action when requested. */
+  initialRestoreMode?: boolean;
+  initialSampleMode?: boolean;
+  onUnsavedChange?: (dirty: boolean) => void;
+  /** Creates a new assignment after the workspace lifecycle layer commits it. */
+  onCreateProject: (
+    next: PersistedProjectState,
+    source: "intake" | "backup" | "sample",
+  ) => WorkspaceControlledOperationResult;
+}
+
+export type RubricTrailWorkspaceSession =
+  | ExistingWorkspaceSession
+  | NewWorkspaceSession;
+
+export interface RubricTrailAppProps {
+  /**
+   * Production workspace mode. Its persistence is deliberately supplied by
+   * the workspace root so this component never reads or writes v0.7 keys.
+   */
+  workspaceSession?: RubricTrailWorkspaceSession;
+}
 
 function sampleStepStates(
   project: PersistedProjectState,
@@ -529,7 +587,20 @@ function uploadedStepStates(project: PersistedProjectState, completion: number) 
   } satisfies Record<WorkspaceView, WorkflowState>;
 }
 
-export function RubricTrailApp() {
+export function RubricTrailApp({ workspaceSession }: RubricTrailAppProps) {
+  const isWorkspaceControlled = workspaceSession !== undefined;
+  const controlledExisting = workspaceSession?.mode === "existing"
+    ? workspaceSession
+    : null;
+  const controlledNew = workspaceSession?.mode === "new"
+    ? workspaceSession
+    : null;
+  const controlledExistingProjectRef = useRef<PersistedProjectState | null>(
+    controlledExisting?.project ?? null,
+  );
+  useEffect(() => {
+    controlledExistingProjectRef.current = controlledExisting?.project ?? null;
+  }, [controlledExisting?.project]);
   const { locale } = useI18n();
   const appCopy = useLocalizedMessages(appEn, appZhCN);
   const appText = useCallback(
@@ -539,7 +610,9 @@ export function RubricTrailApp() {
   );
   const appTextRef = useRef(appText);
   const [hydrated, setHydrated] = useState(false);
-  const [project, setProjectState] = useState<PersistedProjectState>(() => createDefaultProjectState());
+  const [project, setProjectState] = useState<PersistedProjectState>(
+    () => controlledExisting?.project ?? createDefaultProjectState(),
+  );
   const [selectedEvidenceId, setSelectedEvidenceId] = useState<string | null>(null);
   const [trackerOpen, setTrackerOpen] = useState(false);
   const [taskFocusRequest, setTaskFocusRequest] = useState<TaskFocusRequest | null>(null);
@@ -577,6 +650,8 @@ export function RubricTrailApp() {
   const skipNextPersistenceWrite = useRef(false);
   const persistenceDisabled = useRef(false);
   const persistenceInFlight = useRef<Promise<PersistenceFlushOutcome> | null>(null);
+  const controlledPersistenceInFlight =
+    useRef<Promise<PersistenceFlushOutcome> | null>(null);
   const flushPendingProjectRef = useRef<
     (() => Promise<PersistenceFlushOutcome>) | null
   >(null);
@@ -636,12 +711,48 @@ export function RubricTrailApp() {
     }
     cancelPersistenceTimer();
     persistenceTimer.current = window.setTimeout(() => {
+      persistenceTimer.current = null;
       void flushPendingProjectRef.current?.();
     }, delay);
   }, [cancelPersistenceTimer]);
 
   const flushPendingProject = useCallback(async (): Promise<PersistenceFlushOutcome> => {
     if (!hasPendingProjectChange.current) return "saved";
+    if (controlledExisting) {
+      if (controlledPersistenceInFlight.current) {
+        const inFlightOutcome = await controlledPersistenceInFlight.current;
+        if (inFlightOutcome !== "saved" || !hasPendingProjectChange.current) {
+          return inFlightOutcome;
+        }
+        return (await flushPendingProjectRef.current?.()) ?? "failed";
+      }
+      const projectToFlush = latestProject.current;
+      const operation = Promise.resolve()
+        .then(() => controlledExisting.onFlush())
+        .then((outcome) => {
+          if (outcome === "saved" && latestProject.current === projectToFlush) {
+            hasPendingProjectChange.current = false;
+          }
+          return outcome;
+        })
+        .catch((): PersistenceFlushOutcome => "failed")
+        .finally(() => {
+          if (controlledPersistenceInFlight.current === operation) {
+            controlledPersistenceInFlight.current = null;
+          }
+        });
+      controlledPersistenceInFlight.current = operation;
+      const outcome = await operation;
+      if (
+        outcome === "saved" &&
+        hasPendingProjectChange.current &&
+        latestProject.current !== projectToFlush
+      ) {
+        return (await flushPendingProjectRef.current?.()) ?? "failed";
+      }
+      return outcome;
+    }
+    if (controlledNew) return "blocked";
     if (persistenceDisabled.current || storageConflictActive.current) return "blocked";
     if (persistenceInFlight.current) {
       const inFlightOutcome = await persistenceInFlight.current;
@@ -728,6 +839,8 @@ export function RubricTrailApp() {
     markStorageConflict,
     appText,
     schedulePendingPersistence,
+    controlledExisting,
+    controlledNew,
   ]);
 
   useEffect(() => {
@@ -747,14 +860,36 @@ export function RubricTrailApp() {
     ) => {
       const current = latestProject.current;
       const next = typeof action === "function" ? action(current) : action;
+      if (controlledExisting && controlledExisting.onProjectChange(next) === false) {
+        return;
+      }
       latestProject.current = next;
       hasPendingProjectChange.current = true;
       setProjectState(next);
     },
-    [],
+    [controlledExisting],
   );
 
   useEffect(() => {
+    if (isWorkspaceControlled) {
+      cancelPersistenceTimer();
+      const hydrationTimer = window.setTimeout(() => {
+        const initial = controlledExistingProjectRef.current ?? createDefaultProjectState();
+        latestProject.current = initial;
+        hasPendingProjectChange.current = false;
+        persistenceDisabled.current = false;
+        storageConflictActive.current = false;
+        setDurableSavingUnavailable(false);
+        setStorageConflict(false);
+        setProjectState(initial);
+        setIntakeMode(controlledNew?.initialIntakeMode ?? "files");
+        if (controlledNew?.initialRestoreMode) {
+          focusWelcomeIntake.current = "files";
+        }
+        setHydrated(true);
+      }, 0);
+      return () => window.clearTimeout(hydrationTimer);
+    }
     const hydrationTimer = window.setTimeout(() => {
       const result = readProjectStateWithStatus();
       latestProject.current = result.state;
@@ -788,10 +923,19 @@ export function RubricTrailApp() {
       setHydrated(true);
     }, 0);
     return () => window.clearTimeout(hydrationTimer);
-  }, [markDurableSavingAvailable, markDurableSavingUnavailable]);
+  }, [
+    cancelPersistenceTimer,
+    controlledExisting?.authorityEpoch,
+    controlledExisting?.projectId,
+    controlledNew?.initialIntakeMode,
+    controlledNew?.initialRestoreMode,
+    isWorkspaceControlled,
+    markDurableSavingAvailable,
+    markDurableSavingUnavailable,
+  ]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || controlledNew) return;
     if (!persistenceReady.current) {
       persistenceReady.current = true;
       if (!persistHydratedState.current) return;
@@ -814,12 +958,13 @@ export function RubricTrailApp() {
     return () => {
       cancelPersistenceTimer();
     };
-  }, [cancelPersistenceTimer, hydrated, project, schedulePendingPersistence]);
+  }, [cancelPersistenceTimer, controlledNew, hydrated, project, schedulePendingPersistence]);
 
   useEffect(() => {
     if (!hydrated) return;
     const flushLatestProject = () => {
       if (!hasPendingProjectChange.current || storageConflictActive.current) return;
+      cancelPersistenceTimer();
       void flushPendingProjectRef.current?.();
     };
     const flushWhenHidden = () => {
@@ -831,10 +976,10 @@ export function RubricTrailApp() {
       document.removeEventListener("visibilitychange", flushWhenHidden);
       window.removeEventListener("pagehide", flushLatestProject);
     };
-  }, [hydrated]);
+  }, [cancelPersistenceTimer, hydrated]);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || isWorkspaceControlled) return;
     const detectExternalProjectChange = (event: StorageEvent) => {
       if (event.storageArea && event.storageArea !== window.localStorage) return;
       if (
@@ -861,18 +1006,17 @@ export function RubricTrailApp() {
     };
     window.addEventListener("storage", detectExternalProjectChange);
     return () => window.removeEventListener("storage", detectExternalProjectChange);
-  }, [hydrated, markStorageConflict]);
+  }, [hydrated, isWorkspaceControlled, markStorageConflict]);
 
   useEffect(() => {
     if (!hydrated || project.projectKind === "none" || uploadResult) return;
     const frame = window.requestAnimationFrame(() => {
-      if (window.matchMedia("(max-width: 820px)").matches) {
-        document
-          .querySelector<HTMLButtonElement>('.mobile-workflow button[aria-current="step"]')
-          ?.scrollIntoView({ block: "nearest", inline: "center" });
-      }
+      const main = document.getElementById("workspace-main");
+      // A returning view can mount before this frame. Do not take the caret
+      // back from a student who has already moved into the new content.
+      if (main && main !== document.activeElement && main.contains(document.activeElement)) return;
       window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-      document.getElementById("workspace-main")?.focus({ preventScroll: true });
+      main?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [hydrated, project.projectKind, project.view, uploadResult]);
@@ -896,6 +1040,30 @@ export function RubricTrailApp() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [hydrated, project.projectKind, uploadResult]);
+
+  useEffect(() => {
+    if (
+      !hydrated ||
+      !(controlledNew?.initialRestoreMode || controlledNew?.initialSampleMode) ||
+      project.projectKind !== "none" ||
+      uploadResult
+    ) return;
+    const frame = window.requestAnimationFrame(() => {
+      const action = document.querySelector<HTMLElement>(
+        controlledNew.initialRestoreMode ? '[data-testid="backup-file-input"]' : '[data-testid="try-sample"]',
+      );
+      action?.focus({ preventScroll: true });
+      action?.closest(".intake-shortcut")?.scrollIntoView?.({ block: "nearest" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [controlledNew?.initialRestoreMode, controlledNew?.initialSampleMode, hydrated, project.projectKind, uploadResult]);
+
+  const onUnsavedChange = controlledNew?.onUnsavedChange;
+  const hasPastedInput = Boolean(pastedBrief || pastedRubric);
+  useEffect(() => {
+    if (!uploadResult) onUnsavedChange?.(hasPastedInput);
+    return () => onUnsavedChange?.(false);
+  }, [hasPastedInput, onUnsavedChange, uploadResult]);
 
   const showNotice = useCallback((nextNotice: AppNoticeState) => {
     setNotice(nextNotice);
@@ -926,7 +1094,8 @@ export function RubricTrailApp() {
     [cancelPersistenceTimer],
   );
 
-  const today = todayIso();
+  const currentDate = useBrowserLocalDate();
+  const planningBaselineDate = projectPlanningBaselineDate(project, currentDate);
   const dueDate =
     project.projectKind === "uploaded" && project.uploadedProject
       ? project.uploadedProject.dueDate
@@ -941,14 +1110,14 @@ export function RubricTrailApp() {
         {
           weeklyHours: project.weeklyHours,
           planningDepth: planningDepthFromLegacyTargetGrade(project.targetGrade),
-          startDate: planStartFor(dueDate, today),
+          startDate: planStartFor(dueDate, planningBaselineDate),
           dueDate,
-          asOfDate: today,
+          asOfDate: planningBaselineDate,
           completedTaskIds: project.completedTaskIds,
         },
         uploadedTemplates ?? undefined,
       ),
-    [dueDate, project.completedTaskIds, project.targetGrade, project.weeklyHours, today, uploadedTemplates],
+    [dueDate, planningBaselineDate, project.completedTaskIds, project.targetGrade, project.weeklyHours, uploadedTemplates],
   );
   const trackerAssignment = project.uploadedProject
     ? {
@@ -964,8 +1133,8 @@ export function RubricTrailApp() {
         dueDate: SAMPLE_ASSIGNMENT.dueAt.slice(0, 10),
       };
   const trackerSummary = useMemo(
-    () => deriveProjectTrackerSummary(plan, trackerAssignment.dueDate),
-    [plan, trackerAssignment.dueDate],
+    () => deriveProjectTrackerSummary(plan, trackerAssignment.dueDate, currentDate),
+    [currentDate, plan, trackerAssignment.dueDate],
   );
   const currentDraftResult =
     project.draftResult &&
@@ -1010,7 +1179,7 @@ export function RubricTrailApp() {
 
   async function loadSample() {
     if (backupImportActive.current) return;
-    const operationId = ++intakeRunId.current;
+    intakeRunId.current += 1;
     draftCheckRunId.current += 1;
     draftCheckActive.current = false;
     setUploadResult(null);
@@ -1018,19 +1187,25 @@ export function RubricTrailApp() {
     setUploadError(null);
     setImageOcrProgress(null);
     setPastedTextError(null);
-    setPastedBrief("");
-    setPastedRubric("");
     setBackupError(null);
     setIsLoadingSample(true);
-    await wait(450);
-    if (operationId !== intakeRunId.current) return;
-    updateProject({
+    const nextProject: PersistedProjectState = {
       ...createDefaultProjectState(),
       projectKind: "sample",
       view: "overview",
       visitedViews: ["overview"],
       draftText: SAMPLE_DRAFT_TEXT,
-    });
+    };
+    if (controlledNew) {
+      const created = await controlledNew.onCreateProject(nextProject, "sample");
+      if (created === false) {
+        setIsLoadingSample(false);
+        return;
+      }
+    }
+    setPastedBrief("");
+    setPastedRubric("");
+    updateProject(nextProject);
     setIsLoadingSample(false);
     showNotice({ tone: "success", message: appText("notice.sampleLoaded") });
   }
@@ -1062,7 +1237,9 @@ export function RubricTrailApp() {
           };
       if (operationId !== intakeRunId.current) return;
       const { parsed, skippedFiles } = recovered;
-      const summary = buildUploadedAssignmentSummary(parsed);
+      const summary = buildUploadedAssignmentSummary(parsed, {
+        rubricSourceId: intakeMethod === "paste" ? parsed.sources[1]?.id : undefined,
+      });
       const nextResult: UploadFlowResult = {
         intakeMethod,
         fileNames: parsed.sources.map((source) => source.fileName),
@@ -1109,14 +1286,22 @@ export function RubricTrailApp() {
   }
 
   function createLocalProject(uploadedProject: UploadedProject) {
-    updateProject({
+    const nextProject: PersistedProjectState = {
       ...createDefaultProjectState(),
       projectKind: "uploaded",
       uploadedProject,
       view: "overview",
       visitedViews: ["overview"],
       draftText: "",
-    });
+    };
+    if (controlledNew) {
+      return Promise.resolve(controlledNew.onCreateProject(nextProject, "intake"))
+        .then((created) => {
+          if (created !== false) updateProject(nextProject);
+          return created !== false;
+        });
+    }
+    updateProject(nextProject);
     setUploadResult(null);
     setPartialUploadResult(null);
     setUploadStatus("idle");
@@ -1179,6 +1364,10 @@ export function RubricTrailApp() {
   }
 
   async function resetProject() {
+    if (controlledExisting) {
+      controlledExisting.onRequestManagement();
+      return;
+    }
     const confirmedProject = latestProject.current;
     if (!window.confirm(appText("confirm.reset"))) return;
     const intentRevision = ++replacementIntentRevision.current;
@@ -1212,6 +1401,11 @@ export function RubricTrailApp() {
   }
 
   async function startOwnProject() {
+    if (controlledExisting) {
+      if (!window.confirm(appText("confirm.leaveSample"))) return;
+      controlledExisting.onStartOwnProject?.();
+      return;
+    }
     const confirmedProject = latestProject.current;
     if (!window.confirm(appText("confirm.leaveSample"))) return;
     const intentRevision = ++replacementIntentRevision.current;
@@ -1546,6 +1740,40 @@ export function RubricTrailApp() {
         }),
       );
       if (!confirmed) return;
+
+      if (isWorkspaceControlled) {
+        const committed = controlledExisting
+          ? await controlledExisting.onReplaceProject(backup.state)
+          : controlledNew
+            ? await controlledNew.onCreateProject(backup.state, "backup")
+            : false;
+        if (committed === false) {
+          setBackupError(appText("backup.storage"));
+          return;
+        }
+        draftCheckRunId.current += 1;
+        draftCheckActive.current = false;
+        setIsChecking(false);
+        latestProject.current = backup.state;
+        hasPendingProjectChange.current = false;
+        setProjectState(backup.state);
+        setSelectedEvidenceId(null);
+        setUploadResult(null);
+        setPartialUploadResult(null);
+        setUploadStatus("idle");
+        setUploadError(null);
+        setPastedTextError(null);
+        setPastedBrief("");
+        setPastedRubric("");
+        setPersistenceWarning(null);
+        showNotice({
+          tone: backup.recovered ? "info" : "success",
+          message: backup.recovered
+            ? appText("notice.restoredRecovered")
+            : appText("notice.restored"),
+        });
+        return;
+      }
       const intentRevision = ++replacementIntentRevision.current;
 
       cancelPersistenceTimer();
@@ -1964,6 +2192,9 @@ export function RubricTrailApp() {
       <>
         {intakeStorageConflictNotice}
         <UploadSummaryView
+          embedded={!!workspaceSession}
+          onUnsavedChange={onUnsavedChange}
+          hasPastedInput={hasPastedInput}
           result={uploadResult}
           onBack={() => {
             focusWelcomeIntake.current = uploadResult.skippedFiles.length > 0
@@ -1985,6 +2216,8 @@ export function RubricTrailApp() {
       <>
         {intakeStorageConflictNotice}
         <WelcomeScreen
+          embedded={!!workspaceSession}
+          initialAction={controlledNew?.initialSampleMode ? "sample" : controlledNew?.initialRestoreMode ? "restore" : undefined}
           onTrySample={loadSample}
           onFiles={handleFiles}
           onPastedText={handlePastedText}
@@ -2142,6 +2375,7 @@ export function RubricTrailApp() {
   return (
     <>
       <WorkspaceShell
+        embedded={!!workspaceSession}
         view={project.view}
         onNavigate={navigate}
         onReset={resetProject}
@@ -2164,6 +2398,7 @@ export function RubricTrailApp() {
         <ProjectTracker
           plan={plan}
           assignment={trackerAssignment}
+          currentDate={currentDate}
           openerRef={trackerOpenerRef}
           onClose={() => setTrackerOpen(false)}
           onToggleTask={toggleTask}

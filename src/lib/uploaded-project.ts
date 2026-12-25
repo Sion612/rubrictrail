@@ -13,6 +13,10 @@ import type {
   UploadedProjectSource,
   RubricWeightingStatus,
 } from "@/lib/ui-types";
+import { browserLocalDate } from "@/lib/date-only";
+import { normalizeDateForInput } from "@/lib/files/deadlines";
+
+export { normalizeDateForInput };
 
 export const UPLOADED_REVIEW_MAX_CHARACTERS = 40_000;
 
@@ -47,9 +51,7 @@ function slug(value: string): string {
 }
 
 export function todayIso(): string {
-  const now = new Date();
-  const local = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 10);
+  return browserLocalDate();
 }
 
 export function maximumSupportedDueDate(baseDate = todayIso()): string {
@@ -68,59 +70,12 @@ export function isConfirmedUploadedReview(
   );
 }
 
-export function normalizeDateForInput(value: string | null): string {
-  if (!value) return "";
-  const trimmed = value.trim();
-  const iso = trimmed.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})$/);
-  if (iso) {
-    const normalized = `${iso[1]}-${iso[2].padStart(2, "0")}-${iso[3].padStart(2, "0")}`;
-    return dateOnlySchema.safeParse(normalized).success ? normalized : "";
-  }
-  if (/^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$/.test(trimmed)) return "";
-
-  const months: Record<string, number> = {
-    jan: 1,
-    january: 1,
-    feb: 2,
-    february: 2,
-    mar: 3,
-    march: 3,
-    apr: 4,
-    april: 4,
-    may: 5,
-    jun: 6,
-    june: 6,
-    jul: 7,
-    july: 7,
-    aug: 8,
-    august: 8,
-    sep: 9,
-    sept: 9,
-    september: 9,
-    oct: 10,
-    october: 10,
-    nov: 11,
-    november: 11,
-    dec: 12,
-    december: 12,
-  };
-  const dayFirst = trimmed.match(/^(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)\s+(\d{4})$/i);
-  const monthFirst = trimmed.match(/^([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/i);
-  const match = dayFirst
-    ? { day: dayFirst[1], month: months[dayFirst[2].toLowerCase()], year: dayFirst[3] }
-    : monthFirst
-      ? { day: monthFirst[2], month: months[monthFirst[1].toLowerCase()], year: monthFirst[3] }
-      : null;
-  if (!match?.month) return "";
-  const normalized = `${match.year}-${String(match.month).padStart(2, "0")}-${match.day.padStart(2, "0")}`;
-  return dateOnlySchema.safeParse(normalized).success ? normalized : "";
-}
-
 export function draftFromUpload(result: UploadFlowResult): UploadedProjectDraft {
   const { summary } = result;
   const hasCompletePublishedWeights =
+    summary.rubric.status === "complete" &&
     summary.rubric.criteria.length > 0 &&
-    summary.rubric.criteria.every((criterion) => criterion.weight !== null) &&
+    summary.rubric.criteria.every((criterion) => criterion.weight !== null && criterion.weight > 0) &&
     summary.rubric.totalWeight !== null &&
     Math.abs(summary.rubric.totalWeight - 100) < 0.01;
   return {
@@ -185,7 +140,16 @@ export function validateUploadedProjectDraftIssues(
       "Choose whether the official rubric provides a complete percentage breakdown.",
     );
   }
+  const names = new Set<string>();
   draft.criteria.forEach((criterion, index) => {
+    const key = criterion.name.trim().replace(/\s+/gu, " ").toLowerCase();
+    if (key && names.has(key)) {
+      addIssue(
+        `criterion-name-${index}`,
+        `Criterion ${index + 1}: duplicate name. Remove the duplicate or distinguish the two requirements.`,
+      );
+    }
+    names.add(key);
     if (!criterion.name.trim()) {
       addIssue(`criterion-name-${index}`, `Criterion ${index + 1}: add a name.`);
     } else if (criterion.name.trim().length > 300) {

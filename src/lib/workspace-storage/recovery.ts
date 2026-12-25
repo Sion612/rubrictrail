@@ -1,3 +1,10 @@
+import {
+  parseLegacyProjectStateValue,
+  parsePersistedProjectStateValue,
+  parsePreviousProjectStateValue,
+  parseProjectStorageRecordValue,
+} from "@/lib/local-state";
+import type { PersistedProjectState } from "@/lib/ui-types";
 import { digestOptionalStoredString } from "@/lib/workspace-storage/digest";
 import {
   LEGACY_PROJECT_KEYS,
@@ -37,6 +44,7 @@ import type {
   WorkspaceOperationJournalV1,
   WorkspaceOperationKind,
   WorkspaceIndexV1,
+  WorkspaceProjectRecordV1,
 } from "@/lib/workspace-storage/types";
 
 export type WorkspaceObservedValueState =
@@ -75,6 +83,165 @@ export type WorkspaceRecoveryPlan =
 interface ObservedStoredValue {
   raw: string | null;
   digest: string | null;
+}
+
+function isRecoveryPrivacyPurge(journal: WorkspaceOperationJournalV1): boolean {
+  return journal.kind === "delete-workspace" && journal.sourceGeneration === null;
+}
+
+type ActiveWorkspaceProjectRecord = WorkspaceProjectRecordV1 & {
+  value: Extract<WorkspaceProjectRecordV1["value"], { kind: "project" }>;
+};
+
+function isAuthoritativeActiveProjectRecord(
+  record: WorkspaceProjectRecordV1,
+): record is ActiveWorkspaceProjectRecord {
+  return (
+    record.value.kind === "project" &&
+    record.value.state.projectKind !== "none"
+  );
+}
+
+function parseLegacyResolutionCandidate(
+  source: "record" | "v3" | "v2" | "v1",
+  raw: string,
+): PersistedProjectState | null {
+  if (source === "record") {
+    const parsed = parseProjectStorageRecordValue(raw);
+    return parsed?.status === "active" &&
+      parsed.state !== null &&
+      parsed.state.projectKind !== "none"
+      ? parsed.state
+      : null;
+  }
+  if (source === "v3") {
+    try {
+      const value = JSON.parse(raw) as unknown;
+      if (
+        typeof value !== "object" ||
+        value === null ||
+        !("version" in value) ||
+        value.version !== 3
+      ) {
+        return null;
+      }
+      const parsed = parsePersistedProjectStateValue(value);
+      return parsed.ok && parsed.state.projectKind !== "none"
+        ? parsed.state
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  if (source === "v2") {
+    const parsed = parsePreviousProjectStateValue(raw);
+    return parsed.ok && parsed.state.projectKind !== "none"
+      ? parsed.state
+      : null;
+  }
+  const parsed = parseLegacyProjectStateValue(raw);
+  return parsed?.projectKind === "none" ? null : parsed;
+}
+
+export type WorkspaceLegacyResolutionTargetResult =
+  | { ok: true; serialized: string }
+  | {
+      ok: false;
+      reason:
+        | "unsupported"
+        | "conflict"
+        | "invalid"
+        | "digest-unavailable"
+        | "storage-error";
+    };
+
+/**
+ * Rebuilds the one project target named by a confirmed legacy-resolution
+ * journal. The journal never stores project content; the still-exact named
+ * legacy source is parsed again and the resulting canonical record must match
+ * the journaled target digest byte-for-byte.
+ */
+export async function reconstructWorkspaceLegacyResolutionTargetRecord(
+  storage: WorkspaceStorageAdapter,
+  journal: WorkspaceOperationJournalV1,
+): Promise<WorkspaceLegacyResolutionTargetResult> {
+  const marker = journal.legacyResolution;
+  if (
+    marker?.candidateSource === null ||
+    marker === undefined ||
+    !["restore-as-new", "replace-project"].includes(journal.kind) ||
+    journal.projectMutations.length !== 1
+  ) {
+    return { ok: false, reason: "unsupported" };
+  }
+  const legacyKey = LEGACY_PROJECT_KEYS[marker.candidateSource];
+  const legacy = readExact(storage, legacyKey);
+  if (!legacy.ok) return { ok: false, reason: "storage-error" };
+  if (legacy.value === null) return { ok: false, reason: "conflict" };
+  const legacyDigest = await digestOptionalStoredString(legacy.value);
+  if (!legacyDigest.ok) return { ok: false, reason: "digest-unavailable" };
+  if (
+    legacyDigest.digest !==
+    journal.legacyExpectedDigests[marker.candidateSource]
+  ) {
+    return { ok: false, reason: "conflict" };
+  }
+  const state = parseLegacyResolutionCandidate(
+    marker.candidateSource,
+    legacy.value,
+  );
+  if (state === null) return { ok: false, reason: "invalid" };
+
+  const mutation = journal.projectMutations[0];
+  const identity = parseWorkspaceProjectRecordKey(mutation.targetRecord.key);
+  if (
+    identity === null ||
+    identity.workspaceId !== journal.workspaceId ||
+    identity.workspaceGeneration !== journal.targetGeneration ||
+    identity.projectId !== mutation.projectId
+  ) {
+    return { ok: false, reason: "invalid" };
+  }
+
+  let revision = 1;
+  if (journal.kind === "replace-project") {
+    const before = readExact(storage, mutation.targetRecord.key);
+    if (!before.ok) return { ok: false, reason: "storage-error" };
+    if (before.value === null) return { ok: false, reason: "conflict" };
+    const beforeDigest = await digestOptionalStoredString(before.value);
+    if (!beforeDigest.ok) return { ok: false, reason: "digest-unavailable" };
+    const parsedBefore = parseWorkspaceProjectRecord(before.value);
+    if (
+      beforeDigest.digest !== mutation.targetRecord.expectedBeforeDigest ||
+      !parsedBefore.ok ||
+      !workspaceProjectRecordMatchesKey(
+        mutation.targetRecord.key,
+        parsedBefore.value,
+      ) ||
+      !isAuthoritativeActiveProjectRecord(parsedBefore.value) ||
+      parsedBefore.value.revision >= Number.MAX_SAFE_INTEGER
+    ) {
+      return { ok: false, reason: "conflict" };
+    }
+    revision = parsedBefore.value.revision + 1;
+  } else if (mutation.targetRecord.expectedBeforeDigest !== null) {
+    return { ok: false, reason: "invalid" };
+  }
+
+  const serialized = serializeWorkspaceProjectRecord({
+    formatVersion: 1,
+    workspaceId: journal.workspaceId,
+    workspaceGeneration: journal.targetGeneration,
+    projectId: mutation.projectId,
+    revision,
+    value: { kind: "project", state },
+  });
+  if (!serialized.ok) return { ok: false, reason: "invalid" };
+  const targetDigest = await digestOptionalStoredString(serialized.serialized);
+  if (!targetDigest.ok) return { ok: false, reason: "digest-unavailable" };
+  return targetDigest.digest === mutation.targetRecord.targetDigest
+    ? { ok: true, serialized: serialized.serialized }
+    : { ok: false, reason: "conflict" };
 }
 
 function storageValidationFailure(error: unknown): "storage-error" {
@@ -129,6 +296,36 @@ function sameLegacyFingerprints(
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
+function journalLegacyTransitionMatches(
+  base: WorkspaceIndexV1,
+  target: WorkspaceIndexV1,
+  journal: WorkspaceOperationJournalV1,
+): boolean {
+  if (journal.legacyResolution === undefined) {
+    return sameLegacyFingerprints(
+      base.legacyFingerprints,
+      journal.legacyExpectedDigests,
+    );
+  }
+  if (
+    !["restore-as-new", "replace-project", "legacy-cleanup"].includes(
+      journal.kind,
+    ) ||
+    sameLegacyFingerprints(
+      base.legacyFingerprints,
+      journal.legacyExpectedDigests,
+    )
+  ) {
+    return false;
+  }
+  return journal.kind === "legacy-cleanup"
+    ? Object.values(target.legacyFingerprints).every((digest) => digest === null)
+    : sameLegacyFingerprints(
+        target.legacyFingerprints,
+        journal.legacyExpectedDigests,
+      );
+}
+
 function nextRevisionIs(base: WorkspaceIndexV1, target: WorkspaceIndexV1): boolean {
   return base.revision < Number.MAX_SAFE_INTEGER && target.revision === base.revision + 1;
 }
@@ -148,7 +345,7 @@ function workspaceBaseIndexMatchesJournal(
     !target.ok ||
     base.value.workspaceId !== journal.workspaceId ||
     base.value.workspaceGeneration !== journal.sourceGeneration ||
-    !sameLegacyFingerprints(base.value.legacyFingerprints, journal.legacyExpectedDigests)
+    !journalLegacyTransitionMatches(base.value, target.value, journal)
   ) {
     return false;
   }
@@ -161,7 +358,13 @@ function workspaceBaseIndexMatchesJournal(
     targetIndex.workspaceGeneration === baseIndex.workspaceGeneration;
 
   if (journal.kind === "replace-project") {
-    return rawBaseIndex === journal.targetIndex.serializedValue;
+    return journal.legacyResolution === undefined
+      ? rawBaseIndex === journal.targetIndex.serializedValue
+      : unchangedIdentity &&
+          nextRevisionIs(baseIndex, targetIndex) &&
+          baseIndex.status === "active" &&
+          targetIndex.status === "active" &&
+          sameIndexEntries(baseIndex.projects, targetIndex.projects);
   }
 
   if (journal.kind === "create-project" || journal.kind === "restore-as-new") {
@@ -269,7 +472,7 @@ function workspaceMutationRecordIsValid(
   }
   return mode === "delete"
     ? parsed.value.value.kind === "tombstone"
-    : parsed.value.value.kind === "project";
+    : isAuthoritativeActiveProjectRecord(parsed.value);
 }
 
 function validateBaseIndexReferencedRecords(
@@ -305,8 +508,12 @@ function validateBaseIndexReferencedRecords(
         return "conflict";
       }
 
-      const observedKind =
-        parsedRecord.value.value.kind === "project" ? "active" : "tombstone";
+      const observedKind = parsedRecord.value.value.kind === "tombstone"
+        ? "tombstone"
+        : isAuthoritativeActiveProjectRecord(parsedRecord.value)
+          ? "active"
+          : null;
+      if (observedKind === null) return "conflict";
       if (observedKind === entry.kind) continue;
       return "conflict";
     }
@@ -361,7 +568,13 @@ function validateSelectedRecoveryGroup(
       if (!record.ok || !workspaceProjectRecordMatchesKey(key, record.value)) {
         return "conflict";
       }
-      (record.value.value.kind === "project" ? activeKeys : tombstoneKeys).add(key);
+      if (record.value.value.kind === "tombstone") {
+        tombstoneKeys.add(key);
+      } else if (isAuthoritativeActiveProjectRecord(record.value)) {
+        activeKeys.add(key);
+      } else {
+        return "conflict";
+      }
     }
 
     if (activeKeys.size + tombstoneKeys.size > WORKSPACE_PROJECT_RECORD_LIMIT) {
@@ -452,17 +665,22 @@ function validateRecoveryObservedRecordRoles(
       }
 
       if (identity.workspaceGeneration === journal.sourceGeneration) {
-        const allowed =
-          record.value.value.kind === "project"
-            ? sourceActiveKeys.has(key)
-            : sourceTombstoneKeys.has(key);
+        const allowed = record.value.value.kind === "tombstone"
+          ? sourceTombstoneKeys.has(key)
+          : isAuthoritativeActiveProjectRecord(record.value) &&
+            sourceActiveKeys.has(key);
         if (!allowed) return "conflict";
         continue;
       }
 
       if (identity.workspaceGeneration === journal.targetGeneration) {
         const expectedKind = targetKinds.get(key);
-        if (expectedKind === undefined || record.value.value.kind !== expectedKind) {
+        const validTargetKind = expectedKind === "tombstone"
+          ? record.value.value.kind === "tombstone"
+          : expectedKind === "project"
+            ? isAuthoritativeActiveProjectRecord(record.value)
+            : false;
+        if (!validTargetKind) {
           return "conflict";
         }
         continue;
@@ -603,7 +821,7 @@ async function validateRewriteJournalAuthority(
       !parsedSource.ok ||
       !workspaceProjectRecordMatchesKey(mutation.sourceRecord.key, parsedSource.value) ||
       parsedSource.value.projectId !== mutation.projectId ||
-      parsedSource.value.value.kind !== "project" ||
+      !isAuthoritativeActiveProjectRecord(parsedSource.value) ||
       parsedSource.value.revision >= Number.MAX_SAFE_INTEGER
     ) {
       return "invalid";
@@ -774,7 +992,7 @@ export async function classifyWorkspaceRecovery(
     };
   }
   if (
-    journal.kind === "recover-index" &&
+    (journal.kind === "recover-index" || isRecoveryPrivacyPurge(journal)) &&
     actualIndexValue.raw !== null &&
     actualIndexValue.raw !== journal.targetIndex.serializedValue &&
     parseWorkspaceIndex(actualIndexValue.raw).ok
@@ -815,6 +1033,7 @@ export async function classifyWorkspaceRecovery(
       actualIndexValue.raw !== journal.targetIndex.serializedValue) ||
     (indexState === "expected" &&
       journal.kind !== "recover-index" &&
+      !isRecoveryPrivacyPurge(journal) &&
       actualIndexValue.raw !== null &&
       !workspaceBaseIndexMatchesJournal(actualIndexValue.raw, journal))
   ) {
@@ -835,6 +1054,7 @@ export async function classifyWorkspaceRecovery(
       (indexState === "expected" &&
         journal.kind !== "recover-index" &&
         journal.kind !== "migrate-single-project" &&
+        !isRecoveryPrivacyPurge(journal) &&
         journal.kind !== "rotate-workspace-generation"));
   if (shouldValidateReferencedRecords && actualIndexValue.raw !== null) {
     const referencedRecords = validateBaseIndexReferencedRecords(
@@ -1149,7 +1369,7 @@ async function validatePlannedTargetRecords(
       parsedTarget.value.projectId !== mutation.projectId ||
       (mutation.mode === "delete"
         ? parsedTarget.value.value.kind !== "tombstone"
-        : parsedTarget.value.value.kind !== "project")
+        : !isAuthoritativeActiveProjectRecord(parsedTarget.value))
     ) {
       return "invalid";
     }
@@ -1157,7 +1377,7 @@ async function validatePlannedTargetRecords(
     if (mutation.mode === "create") {
       if (parsedTarget.value.revision !== 1) return "invalid";
       if (journal.kind === "migrate-single-project") {
-        if (parsedTarget.value.value.kind !== "project") return "invalid";
+        if (!isAuthoritativeActiveProjectRecord(parsedTarget.value)) return "invalid";
         migrationTargetState = parsedTarget.value.value.state;
       }
       continue;
@@ -1175,7 +1395,7 @@ async function validatePlannedTargetRecords(
       !parsedBefore.ok ||
       !workspaceProjectRecordMatchesKey(beforeKey, parsedBefore.value) ||
       parsedBefore.value.projectId !== mutation.projectId ||
-      parsedBefore.value.value.kind !== "project" ||
+      !isAuthoritativeActiveProjectRecord(parsedBefore.value) ||
       parsedBefore.value.revision >= Number.MAX_SAFE_INTEGER ||
       parsedTarget.value.revision !== parsedBefore.value.revision + 1
     ) {
@@ -1183,7 +1403,7 @@ async function validatePlannedTargetRecords(
     }
     if (
       mutation.mode === "rewrite-generation" &&
-      (parsedTarget.value.value.kind !== "project" ||
+      (!isAuthoritativeActiveProjectRecord(parsedTarget.value) ||
         JSON.stringify(parsedTarget.value.value.state) !==
           JSON.stringify(parsedBefore.value.value.state))
     ) {
@@ -1259,6 +1479,17 @@ async function journalPreparationBaselinesMatch(
 
   if (journal.kind === "migrate-single-project") {
     if (index.value.raw !== null) return "conflict";
+  } else if (isRecoveryPrivacyPurge(journal)) {
+    if (index.value.raw !== null && parseWorkspaceIndex(index.value.raw).ok) {
+      const existingAuthority = validateBaseIndexReferencedRecords(
+        storage,
+        index.value.raw,
+        journal,
+        "preparation",
+      );
+      if (existingAuthority === "storage-error") return "storage-error";
+      if (existingAuthority === "match") return "conflict";
+    }
   } else if (journal.kind === "recover-index") {
     if (index.value.raw !== null && parseWorkspaceIndex(index.value.raw).ok) {
       const existingAuthority = validateBaseIndexReferencedRecords(

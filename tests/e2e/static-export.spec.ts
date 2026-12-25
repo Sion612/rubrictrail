@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { openUploadAssignment } from "./workspace-helpers";
+
 const APP_PATH = "/rubrictrail/";
 
 function minimalAssignmentPdf(): Buffer {
@@ -81,9 +83,7 @@ test("the static export stays inside its subpath and parses PDF locally", async 
   page.on("pageerror", (error) => browserErrors.push(error.message));
 
   await page.goto(APP_PATH);
-  await expect(
-    page.getByRole("heading", { name: "Turn the brief into a plan you can prove." }),
-  ).toBeVisible();
+  await openUploadAssignment(page);
   await page.getByTestId("file-input").setInputFiles({
     name: "static-assignment.pdf",
     mimeType: "application/pdf",
@@ -93,6 +93,13 @@ test("the static export stays inside its subpath and parses PDF locally", async 
     page.getByRole("heading", { name: "Confirm what the assignment says." }),
   ).toBeVisible();
   await expect(page.getByTestId("confirm-title")).toHaveValue("Static PDF Report");
+  await page.getByTestId("check-before-planning").click();
+  await page.locator("#review-draft").fill("My strategic analysis uses local examples.");
+  await expect(page.locator("#review-draft")).toHaveValue("My strategic analysis uses local examples.");
+  await page.getByRole("button", { name: "Review requirements" }).click();
+  await expect(page.locator("#passage-0")).toContainText("static-assignment.pdf · 1");
+  await expect(page.locator("#passage-0 blockquote")).toHaveText("My strategic analysis uses local examples.");
+  await expect(page.getByRole("checkbox", { name: "I reviewed Strategic analysis" })).not.toBeChecked();
   expect(workerResponses.length).toBeGreaterThan(0);
   expect(unexpectedRequests).toEqual([]);
   expect(failedAssets).toEqual([]);

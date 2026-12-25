@@ -4,6 +4,149 @@ All notable changes will be recorded here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-25
+
+### Added
+
+- Check a draft directly from **My assignments** or from the intake form.
+  Compare source excerpts with draft passages, correct checklist items and
+  export a private text checklist without creating an assignment.
+- Added browser coverage for DOCX intake, recovery from unreadable files
+  and exported checklists with directions after a rubric.
+
+### Fixed
+
+- Keep explicit submission directions after the last recognised rubric row
+  in English and Chinese. They carry no weight and retain their source text.
+- Distinguish opening dates from deadlines and preserve the date during intake.
+
+### Dependencies
+
+- Updated Mammoth to 1.12.3 and refreshed the development dependency pins
+  for Vite, minimatch, parse5 and semver. The workspace and backup formats
+  are unchanged.
+
+## [0.8.2] - 2026-08-31
+
+### Added
+
+- Added GitHub Pages-only sharing and crawler metadata: the exact public-demo
+  canonical, Open Graph and Twitter cards, the existing same-origin favicon,
+  project-level robots guidance, and a one-URL sitemap.
+- Added a deterministic 1200 × 630 social image generated from the repository's
+  fictional LumaLane sample during the static-demo build.
+- Added a reproducible browser checklist with dated Firefox and Playwright
+  WebKit evidence for public revision
+  `0d9255bfe7724d1de72a8027ea3b1c9582a33962`. This evidence predates the
+  v0.8.2 release target; Playwright WebKit is not Safari and the checklist is
+  not a blanket browser-support claim.
+
+### Fixed
+
+- Creating a new assignment or restoring a backup as new now safely reactivates
+  a strictly cleared empty workspace after whole-workspace privacy deletion.
+  The cleared index remains authoritative until the new project record and
+  active target index have passed the existing lock, journal, digest, reserve,
+  and readback checks.
+- Reflowed the Project Tracker summary at 320 px so its existing metrics sit
+  below the title and the task summary retains readable width in English and
+  Simplified Chinese without document overflow.
+
+### Privacy / Integrity
+
+- Public-demo metadata and preview assets remain same-origin and use only
+  fictional repository material. No account, analytics, telemetry, remote
+  storage, or public Live AI runtime was added.
+- No persistence schema, project-state version, single-project backup v1
+  format, or dependency change was introduced.
+
+### Limitations
+
+- Metadata can improve link previews and crawler clarity but does not guarantee
+  preview refresh, indexing, ranking, or adoption. A project-level
+  `/rubrictrail/robots.txt` cannot control the user-site origin-root
+  `robots.txt`.
+- The dated Firefox and Playwright WebKit checklist covers one pre-release
+  public revision on Windows. It adds neither browser to CI and provides no
+  Safari, macOS, iOS, physical-device, accessibility, or blanket compatibility
+  certification.
+
+## [0.8.1] - 2026-08-21
+
+### Fixed
+
+- Calendar **Today** navigation and its distinct marker now follow the actual
+  browser-local date, while the planning baseline remains stable and clearly
+  labelled.
+- Calendar, Project Tracker, Dashboard, and Up Next overdue states now advance
+  with real time without automatically moving existing task target dates.
+- Existing uploaded projects normalize their already-supported persisted
+  creation instant to a stable UTC calendar date; the original browser timezone
+  was not historically persisted.
+
+## [0.8.0] - 2026-08-21
+
+### Added
+
+- Added a top-level **My Assignments** Dashboard with assignment cards,
+  deadlines, progress, blocked/overdue status, and a cross-assignment **Up
+  Next** list derived only from real Action Plan tasks.
+- Added a prominent **New assignment** flow for uploaded files, pasted details,
+  or restoring an existing single-project backup as a new independent
+  assignment.
+- Added safe project switching and browser-local multi-assignment persistence
+  with one validated record namespace per assignment.
+- Added a journaled first-run migration that preserves a valid v0.7.1 project
+  as one workspace assignment and retains the legacy values for older-tab
+  detection until the user explicitly cleans them up.
+- Added explicit project replacement, deletion, storage compaction, legacy
+  cleanup, whole-workspace privacy deletion, and index-recovery interfaces with
+  exact-scope confirmation and fail-closed recovery.
+
+### Changed
+
+- RubricTrail now opens at workspace scope. The existing per-assignment Brief,
+  Rubric, Plan, Check, Progress, Project Tracker, Calendar, and local `.ics`
+  workflow remains assignment-level and keeps its existing state semantics.
+- Browser persistence now uses a small authoritative workspace index,
+  namespaced project records, a bounded operation journal, a storage reserve,
+  and a best-effort last-opened preference. Authoritative mutations still
+  require the existing exclusive Web Lock.
+- Single-project backup format v1 remains unchanged. Restore can add a new
+  assignment or explicitly replace the selected assignment; v0.8.0 does not
+  introduce a whole-workspace backup format.
+
+### Privacy / Integrity
+
+- All assignment data remains browser-local by default. v0.8.0 adds no account,
+  cloud sync, analytics, remote asset, public Live AI, or provider Calendar
+  integration.
+- Assignment records are isolated by workspace namespace. Normal edits replace
+  only the selected assignment record and do not rewrite unrelated projects or
+  duplicate Dashboard summaries in the index.
+- Original files and full uploaded, pasted, or OCR transcripts are still not
+  stored. Existing compact fields, source labels, bounded excerpts, drafts,
+  progress, and manual source locators retain their current project-level
+  privacy boundary.
+- Old v0.7.x data is retained unchanged after migration until separately
+  confirmed exact legacy cleanup or whole-workspace privacy deletion. Older-tab
+  rewrites are surfaced as conflicts and are never silently adopted or erased.
+
+### Limitations
+
+- The product policy recommends compaction at 64 tombstones, warns at 80 total
+  records, blocks growth at 96, and rejects a 101st record beyond the hard
+  100-record generation limit. These thresholds are not browser quota
+  guarantees; available `localStorage` capacity varies by browser and context.
+- Authoritative mutation requires Web Locks. Without them, validated projects
+  remain readable/exportable but mutations fail closed.
+- v0.8.0 has no global Calendar, reminders, provider sync, cloud/account sync,
+  manual task creation, or whole-workspace backup. Calendar and `.ics` remain
+  per assignment.
+- Simultaneously open v0.7.x tabs can rewrite legacy keys. v0.8.0 detects this
+  drift and requires an explicit recovery choice; it cannot prevent older code
+  from attempting the write.
+
 ## [0.7.1] - 2026-08-18
 
 ### Changed

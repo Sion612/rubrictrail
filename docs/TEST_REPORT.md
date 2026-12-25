@@ -1,13 +1,310 @@
 # Verification report
 
-Date: 17 August 2026
+Report last updated: 31 August 2026
 Runtime: bundled Node.js 24 locally; the repository remains pinned to pnpm
 11.9.0 for CI and contributor installs.
 Browser method: Playwright projects at desktop 1440×900 and narrow 390×844
 Chromium sizes against a fresh production build served by `next start`, plus
-the generated static demo served at `/rubrictrail`. Calendar scenarios freeze
-Playwright's clock at 2026-08-17 so month expectations do not depend on the
-wall-clock date.
+the generated static demo served at `/rubrictrail`. Deterministic Calendar
+fixtures freeze Playwright's clock where their month expectations require it;
+v0.8.1 also has explicit real-time date tests and a public smoke observation
+using the browser's actual local date.
+
+## v0.8.2 sharing, recovery and mobile reliability release evidence
+
+Date: 31 August 2026
+
+The v0.8.2 release was assembled from four changes, rehearsed as one combined
+tree, merged sequentially, and then released from a separate release-metadata
+preparation PR. Annotated tag `v0.8.2` resolves to
+exact commit `e1b6ff6e7fd12096411e450335220383d9d4a22c`. The public, non-draft,
+non-prerelease
+[GitHub Release](https://github.com/Sion612/rubrictrail/releases/tag/v0.8.2)
+was published at `2026-08-30T18:00:57Z`.
+
+### Scope and compatibility boundaries
+
+- Explicit **New assignment** and **Restore as new** operations can reactivate
+  a strictly cleared workspace only after the new record and target index pass
+  the existing lock, journal, digest, reserve and readback checks. Deleted
+  projects are not silently resurrected.
+- The Project Tracker summary reflows at 320 px without hiding or reordering
+  its existing metrics in English or Simplified Chinese.
+- The static GitHub Pages demo has one exact canonical, local social image and
+  favicon, project-path robots guidance, and a one-URL sitemap. The self-hosted
+  application has no Pages canonical, and the static demo has no Live routes,
+  remote image/font, analytics or tracking asset.
+- Dated Firefox and Playwright WebKit evidence remains tied to public revision
+  `0d9255bfe7724d1de72a8027ea3b1c9582a33962`. Playwright WebKit is not Safari,
+  and the evidence is not a blanket browser-support claim.
+- The release adds no persistence schema or project-state migration, backup
+  format change, dependency/lockfile update, account, telemetry, analytics or
+  remote storage.
+
+### Sequential merge evidence
+
+| Change | Exact heads | Exact-head CI | Resulting main and gates |
+| --- | --- | --- | --- |
+| Cleared-workspace reactivation, PR #58 | Original/final `11b3faa9d68261b6e3d942bd3b9286e5ba7cbe20` | [33313595502](https://github.com/Sion612/rubrictrail/actions/runs/33313595502): `quality`, `browser`, `pages-static` succeeded | Squash main `70e7bcdc93543e9a8b421c37359c2e6865017007`; [CI 33318659246](https://github.com/Sion612/rubrictrail/actions/runs/33318659246) and [Pages 33318965042](https://github.com/Sion612/rubrictrail/actions/runs/33318965042) succeeded |
+| 320 px Tracker reflow, PR #59 | Original `69130f2e0091c6ea0e5258c8a0791a6d6ee17103`; integrated `f618eab1fbf0e8c5b5c54c6550f0de4a5d1ed915` | [33319466290](https://github.com/Sion612/rubrictrail/actions/runs/33319466290): all three jobs succeeded | Squash main `1667eb906c0540e587d1a07bf15cd856747dd378`; [CI 33319863853](https://github.com/Sion612/rubrictrail/actions/runs/33319863853) and [Pages 33320177269](https://github.com/Sion612/rubrictrail/actions/runs/33320177269) succeeded |
+| Pages sharing/crawler metadata, PR #57 | Original `7affd8df207a7b68f4073648ed7ff3e644acd460`; integrated `8d7ec4ff17dc7facc9c9383b9929a158ab46e09f` | [33320997367](https://github.com/Sion612/rubrictrail/actions/runs/33320997367): all three jobs succeeded | Squash main `5565c75d7a33547b545d33daa873930830b45171`; [CI 33321402556](https://github.com/Sion612/rubrictrail/actions/runs/33321402556) and [Pages 33321715052](https://github.com/Sion612/rubrictrail/actions/runs/33321715052) succeeded; Issue #24 auto-closed |
+| Dated browser evidence, PR #56 | Original `0a1931ba6eaa253be815a16a9aad0169748c9994`; integrated `fb79a4dea1db795d77f6b2f777afac967e4fd195` | [33322075049](https://github.com/Sion612/rubrictrail/actions/runs/33322075049): all three jobs succeeded | Squash main `443767e8e36061d02777ca28aab3d4f1d849927f`; [CI 33322550552](https://github.com/Sion612/rubrictrail/actions/runs/33322550552) and [Pages 33322853584](https://github.com/Sion612/rubrictrail/actions/runs/33322853584) succeeded; Issue #25 remained open |
+
+PRs #59, #57 and #56 were updated by merging the preceding green `main` into
+their branches rather than by rebasing. Their PR descriptions retained the
+pre-integration SHA/test wording, but replacement CI ran on each actual final
+head. Each later squash commit is single-parent and has the exact tree of its
+corresponding integrated PR head, so the deviation did not change the released
+content or make `main` non-linear.
+
+### Combined release rehearsal
+
+The temporary integration branch applied #58, #59, #57 and #56 in that order
+without a conflict. Its exact tree was
+`3ca25558c6552439969b66fecc1473e91ba74277`; the final combined product main
+`443767e8e36061d02777ca28aab3d4f1d849927f` had the same tree.
+
+| Gate | Exact result |
+| --- | --- |
+| Install and dependency audit | `pnpm install --frozen-lockfile` reused 477 packages; `pnpm audit --prod` found no known production vulnerability; the lockfile remained unchanged |
+| Static checks and unit tests | `pnpm lint` and `pnpm typecheck` passed; 59 Vitest files / 786 tests, 3 OCR audits and 25 metadata audits passed |
+| Builds and static audit | Production build and `/rubrictrail` export passed; 87 exported files contained 15 initial JS/CSS assets totalling 1,208,858 raw / 340,930 gzip bytes; 10 deferred OCR files totalling 16,850,033 bytes were absent from initial HTML |
+| Deployment regression | `pnpm test:deployment-smoke` passed 14/14 |
+| Complete browser regression | Production Chromium passed 62/62; static-demo Chromium passed 62/62 at `/rubrictrail/`, each with one worker across desktop/mobile projects |
+| Focused recovery | Coordinator/recovery cases passed 3/3; an additional noncommitted strict cleared-to-restore browser journey passed 1/1, preserving workspace ID/generation, incrementing revision once, assigning a fresh project ID and leaving no journal |
+| Diff/worktree integrity | `git diff --check` passed and the exact-main worktree ended clean |
+
+An initial static-browser invocation omitted
+`PLAYWRIGHT_APP_PATH=/rubrictrail/`, so `/` correctly returned the static
+server's `Not found` page. That invalid invocation was stopped; the complete
+62-case command then passed with the required base path and without changing
+product code, committed tests or thresholds.
+
+### Release preparation, final main and publication
+
+| Gate | Exact evidence |
+| --- | --- |
+| Release preparation PR #60 | Exact base/head `443767e8e36061d02777ca28aab3d4f1d849927f` / `0345ac8a5e6cf2f1707a4bc56b88d912336c34f4`; only `package.json`, `CHANGELOG.md` and the required package-version assertion changed; no lockfile or product-code change |
+| Release-prep local verification | Frozen install, production audit, lint, typecheck, 786 Vitest / 3 OCR / 25 metadata tests, production build, static build/audit, 14/14 deployment smoke and `git diff --check` passed |
+| PR #60 exact-head CI | [CI run 33325026749](https://github.com/Sion612/rubrictrail/actions/runs/33325026749) succeeded for `quality`, `browser` and `pages-static` |
+| Final release main | PR #60 squash-merged as `e1b6ff6e7fd12096411e450335220383d9d4a22c`; [CI run 33325380028](https://github.com/Sion612/rubrictrail/actions/runs/33325380028) succeeded for all three required jobs on that exact SHA |
+| Exact-SHA Pages | [Deploy Pages run 33325695189](https://github.com/Sion612/rubrictrail/actions/runs/33325695189) succeeded for freshness, build, deploy and post-deploy smoke at exact SHA `e1b6ff6e7fd12096411e450335220383d9d4a22c` |
+| Annotated tag | Tag object `9424dd50a73fa63bf6565c4994f9e50b71c3ba49` peels to exact release commit `e1b6ff6e7fd12096411e450335220383d9d4a22c` |
+| Published Release | [RubricTrail v0.8.2 — Sharing, Recovery & Mobile Reliability](https://github.com/Sion612/rubrictrail/releases/tag/v0.8.2) was published at `2026-08-30T18:00:57Z`; it is neither a draft nor a prerelease |
+
+### Independent public verification
+
+- `deployment.txt` contained exactly the final 40-character SHA
+  `e1b6ff6e7fd12096411e450335220383d9d4a22c`.
+- The homepage, local favicon, robots file and one-URL sitemap returned HTTP
+  200. The canonical was exactly
+  `https://sion612.github.io/rubrictrail/`; Open Graph/Twitter used the same
+  local 77,739-byte 1200×630 PNG. All discovered initial assets were same-origin
+  beneath `/rubrictrail/`, and public HTML contained no Live API or OpenAI URL.
+- One isolated Playwright Chromium journey passed with fictional data. It
+  created two assignments, switched between them, preserved a completed task
+  across reload, downloaded a backup, performed confirmed whole-workspace
+  deletion, restored the backup as new, deleted again, and created after a
+  cleared state. English and Simplified Chinese Tracker summaries remained
+  contained at 320×568.
+- Browser-wide monitoring observed no off-origin, OpenAI, Live API,
+  wrong-base-path, failed-request, HTTP error, console-error or page-error
+  event in the passing run. The temporary context ended with localStorage,
+  sessionStorage and cookies cleared.
+
+The public product audit initially encoded two incorrect UI assumptions about
+the multi-assignment reset/management controls, and one complete attempt
+exceeded its temporary 180-second whole-test budget after the restore path had
+passed. Only the noncommitted harness routing, hydration wait and timeout were
+corrected; per-action failures remained bounded, and the final unchanged
+product journey passed. Two separate browser launches also received transient
+`ERR_CONNECTION_CLOSED` before page load while an independent HTTP request
+returned 200; a later clean connectivity check and complete public run passed.
+These harness/infrastructure observations are preserved rather than presented
+as product failures.
+
+This release evidence distinguishes the exact combined product main, the
+later release-preparation main, remote CI, exact-SHA deployment and independent
+public execution. This post-release documentation reconciliation occurs after
+the tag and does not move or redefine the tagged release commit.
+
+## v0.8.1 real-date correction and release-recovery evidence
+
+Date: 23 August 2026
+
+The v0.8.1 product revision was merged, deployed from its exact replacement
+`main` SHA and independently verified on public Pages. At that product-recovery
+checkpoint the final tag and Release had not yet been created. The final
+documentation, tagged-release and deployment evidence below records their
+later publication without rewriting that chronology.
+
+### Date semantics
+
+- **Planning baseline is stable.** The fictional sample uses
+  `2026-08-17`. Uploaded projects validate every offset-bearing ISO timestamp
+  already accepted by the persisted schema, parse its creation instant and use
+  that instant's UTC calendar date. Equivalent offsets therefore produce the
+  same plan; the original creation timezone was never persisted.
+- **Today is transient and browser-local.** It refreshes across local midnight
+  and when the page regains focus or visibility. Calendar, Project Tracker,
+  Dashboard and **Up Next** use the same current date for overdue status.
+- **Target dates remain stable.** Passing time, marking a task complete and
+  Calendar navigation do not regenerate or slide Action Plan targets. Existing
+  explicit rebalance/regeneration remains the operation that can change them.
+  Backup v1, the workspace storage protocol, persisted schemas and ICS task
+  dates are unchanged.
+
+### Product and recovery gates
+
+| Gate | Exact evidence |
+| --- | --- |
+| PR #50 exact head | PR #50 head `f9cd40da13b92bc764f0db21e1b0bc3459a6d5e3`; [CI run 32464079330](https://github.com/Sion612/rubrictrail/actions/runs/32464079330) succeeded for `quality`, `browser` and `pages-static` |
+| First product merge | Squash main `1c5f54c51824bd3a1738e849ef16af8b34be762c`; [CI run 32466164927](https://github.com/Sion612/rubrictrail/actions/runs/32466164927) passed `quality` and `browser` but failed `pages-static`, so Deploy Pages run 32466754705 was skipped and the release correctly stopped |
+| Failure diagnosis | The same source-locator scenario passed in the production mobile project and static desktop project. In static mobile, the test could fill the first weight before the existing requestAnimationFrame autofocus settled, appending `45` to the new criterion name and leaving weights at 105%. This was a deterministic E2E synchronization defect, not evidence of a product regression |
+| Test-only correction | PR #51 changed only `tests/e2e/source-locator-edit.spec.ts` (29 additions, 4 deletions): it waits for the existing autofocus, explicitly focuses each weight field and verifies exact values and the 100% total. No production, persistence, date, dependency, lockfile, workflow, timeout or retry change was made |
+| Focused local stability | Corrected production desktop/mobile passed 2/2; corrected static desktop/mobile passed 2/2; static mobile passed 10/10 sequential repeats with retries disabled |
+| Full local gates | Frozen install and `pnpm audit --prod` passed with no lockfile change or known production vulnerability; lint and typecheck passed; 59 Vitest files / 783 tests plus 3 OCR asset-audit tests passed; production and static Playwright each passed 60/60; deployment smoke passed 14/14; `pnpm check` and `git diff --check` passed |
+| Static artifact | The local `/rubrictrail` audit passed for 84 files: 15 initial JS/CSS assets totalled 1,208,683 raw / 340,909 gzip bytes; 10 deferred OCR files totalled 16,850,033 bytes and were absent from initial HTML |
+| PR #51 exact head | PR #51 head `5280862de00cfaa996b43c1a961c91870a8f4549`; [CI run 32642013632](https://github.com/Sion612/rubrictrail/actions/runs/32642013632) succeeded for `quality`, `browser` and `pages-static` |
+| Replacement exact-main CI | Squash main `bfb6ba4585817eafc853f4439e5ea03a290edd82`; [CI run 32642391109](https://github.com/Sion612/rubrictrail/actions/runs/32642391109) was a `push` run on that exact SHA and all three required jobs succeeded |
+| Exact-SHA Pages | [Deploy Pages run 32642715318](https://github.com/Sion612/rubrictrail/actions/runs/32642715318) was a `workflow_run` for `bfb6ba4585817eafc853f4439e5ea03a290edd82`; freshness, build, deploy and post-deploy smoke all succeeded |
+| Independent public artifact smoke | `deployment.txt` matched all 40 lowercase hexadecimal bytes of `bfb6ba4585817eafc853f4439e5ea03a290edd82`; homepage, discovered same-origin assets and disabled Live assignment/draft GET and POST `{}` boundaries passed on the first bounded attempt |
+| Independent public product smoke | The fictional LumaLane flow loaded Dashboard, reopened the assignment and opened Tracker/Calendar. In a real `Asia/Shanghai` browser on 23 August 2026, Today was `2026-08-23`, Planning date remained `2026-08-17`, task `p1` was overdue, and task `p13` remained `28 Aug 2026` across completion and month navigation. Dashboard and Calendar had zero document-level overflow at desktop and 320px; no off-origin request or page error was observed |
+
+### Final documentation, tagged-release and deployment evidence
+
+| Gate | Exact evidence |
+| --- | --- |
+| Documentation PR #52 | PR #52 head `fc5bd5f178b5287cacb8606c0275434d85fdede7` contained release-evidence documentation only and squash-merged as `39eedac6a04a0b955184e26a7148ccb21efb742d` |
+| Final exact-main CI | [CI run 32644021633](https://github.com/Sion612/rubrictrail/actions/runs/32644021633) was a `push` run on `main` at exact SHA `39eedac6a04a0b955184e26a7148ccb21efb742d`; `quality`, `browser` and `pages-static` all succeeded |
+| Final static artifact | The final `pages-static` job audited 84 files. Its 15 initial JS/CSS assets totalled 1,208,729 raw bytes and 340,941 gzip bytes, leaving 16,059 bytes below the 357,000-byte gzip budget. Ten deferred OCR files totalled 16,850,033 bytes, and static Chromium passed 60/60 tests |
+| Final exact-SHA Pages | [Deploy Pages run 32644355890](https://github.com/Sion612/rubrictrail/actions/runs/32644355890) was triggered for exact SHA `39eedac6a04a0b955184e26a7148ccb21efb742d`; freshness, build, deploy and post-deploy smoke all succeeded |
+| Annotated tag | Annotated tag object `40a83b8badfd16fb9d56d0de71323f22b1dab1d0` peels to exact commit `39eedac6a04a0b955184e26a7148ccb21efb742d` |
+| Published Release | [RubricTrail v0.8.1 — Real-Time Calendar Status](https://github.com/Sion612/rubrictrail/releases/tag/v0.8.1) was published on 23 August 2026 at `2026-08-23T14:10:42Z`; it is neither a draft nor a prerelease |
+
+The first English public product-smoke draft used an unconfigured-locale
+browser and correctly failed to find the English Dashboard because the browser
+selected Simplified Chinese. A minimal diagnostic returned HTTP 200, the
+localized **我的作业** heading and no page error. The final product smoke fixed
+the test context to `en-GB` without overriding timezone; two further strict
+selector diagnostics corrected case and close-button ambiguity before the
+complete evidence run above passed. These diagnostic script failures were not
+hidden or described as product failures.
+
+This section distinguishes local/regression evidence, exact-head CI,
+replacement exact-main CI, exact-SHA deployment and independent public
+execution. The later docs-only merge repeated the exact-main and Pages gates
+and became the published annotated tag and Release recorded above.
+
+## v0.8.0 multi-assignment product and release evidence
+
+Date: 21 August 2026
+
+The product activation passed exact-head CI, merged to `main`, deployed from
+its exact merge revision and passed independent public verification. The later
+docs-only evidence merge became annotated tag `v0.8.0`; the non-draft,
+non-prerelease
+[GitHub Release](https://github.com/Sion612/rubrictrail/releases/tag/v0.8.0)
+was published on 20 August 2026.
+
+### Completed prerequisite PR evidence
+
+| Stage | Exact evidence |
+| --- | --- |
+| Storage foundation | PR #44 head `0f844ef9db4357c7215020f60282bb07f6334abf`; exact-head CI run 32375284437 succeeded; squash main `953b405ce235205aaa70dfbd4739c3f94e10288c`; exact-main CI run 32375867442 and Pages run 32376342705 succeeded |
+| Dormant Dashboard/coordinator | PR #45 head `26b2d673dc6e430b8447fc510d64a01c770eb99b`; exact-head CI run 32382508576 succeeded; squash main `6227fe7cc6ccd709f531baaec15dc4c10b4748c2`; exact-main CI run 32383158581 and Pages run 32383679539 succeeded |
+| Dormant lifecycle/recovery | PR #47 head `0996641ee7bdbef974e6547bf57dc75f4d04db6c`; exact-head CI run 32391578794 succeeded; squash main `0d44e51d4675f38745628978a87bfee95bf10b52`; exact-main CI run 32392151144 and Pages run 32392645580 succeeded |
+
+The three prerequisite PRs were deliberately dormant. Their successful Pages
+deployments proved that existing public behavior remained deployable, but did
+not by themselves prove the activation flow that PR #48 later enabled and
+verified.
+
+### Activation and product-deployment evidence
+
+| Gate | Current status |
+| --- | --- |
+| PR 4 exact head | PR #48 head `59cb11b3a3032a821058b0428dde78bb59484ec6`; replacement exact-head CI run 32412301898 succeeded after the first browser run exposed and then received a test-only language-switcher locator fix |
+| Frozen install / production dependency audit | `pnpm install --frozen-lockfile` passed with pnpm 11.9.0 and no lockfile change; `pnpm audit --prod` found no known vulnerabilities |
+| ESLint / TypeScript / Vitest / Node tests | `pnpm check` passed: zero-warning ESLint, TypeScript, 58 Vitest files / 766 tests, 3 OCR Node tests and the Next.js 16.3.0 production build |
+| Production build and Playwright | Fresh `next build` passed; 60/60 desktop/mobile executions passed through `next start` with `PLAYWRIGHT_PRODUCTION=true` |
+| `/rubrictrail` build, static audit and Playwright | Fresh static export and audit passed; 60/60 desktop/mobile executions passed from `/rubrictrail/` |
+| Focused repeated migration/concurrency/resurrection/mobile tests | Workspace storage passed 17 files / 324 tests in three consecutive runs; six production scenarios repeated three times per desktop/mobile project passed 36/36 |
+| Deployment reliability | `pnpm test:deployment-smoke` passed 14/14 |
+| Diff integrity | `git diff --check` passed with no whitespace errors |
+| PR 4 `quality`, `browser`, `pages-static` | [CI run 32412301898](https://github.com/Sion612/rubrictrail/actions/runs/32412301898): all three jobs succeeded for exact head `59cb11b3a3032a821058b0428dde78bb59484ec6` |
+| Product merged-main CI | [CI run 32413157098](https://github.com/Sion612/rubrictrail/actions/runs/32413157098): `push` on `main`, exact head `a8f479b98589df86db4e64efd7c9238ecf81e281`; `quality`, `browser` and `pages-static` all succeeded |
+| Exact-SHA Pages deployment | [Deploy Pages run 32413751251](https://github.com/Sion612/rubrictrail/actions/runs/32413751251): freshness, build, deploy and post-deploy smoke all succeeded for `a8f479b98589df86db4e64efd7c9238ecf81e281` |
+| Public deployment marker and smoke | `deployment.txt` matched all 40 lowercase hexadecimal bytes of `a8f479b98589df86db4e64efd7c9238ecf81e281`; homepage, same-origin assets and both Live GET/POST boundaries passed on the second bounded independent smoke attempt |
+
+The exact PR 3 `main` baseline was measured before activation with
+`PAGES_BASE_PATH=/rubrictrail pnpm build:demo` and `pnpm audit:demo`: 61
+exported files, 14 initial JS/CSS assets, 1,270,399 raw bytes and 356,942 gzip
+bytes. The final local activation candidate exports 84 files and references 15
+initial JS/CSS assets totalling 1,207,257 raw / 340,488 gzip bytes. That is
+63,142 raw bytes (4.97%) and 16,454 gzip bytes (4.61%) below the PR 3 baseline,
+with 16,512 bytes of headroom under the unchanged 357,000-byte gzip budget.
+The 10 deferred OCR files total 16,850,033 bytes and are absent from initial
+HTML. The same fixed budget passed in PR exact-head and merged-main CI; the
+byte counts are measurements from the locally built final product tree rather
+than claims inferred from source alone.
+
+### Remote and public observations
+
+The first PR #48 exact-head run, 32411241681, tested head
+`c033e342a40d7d751932652186d7dfab013fe5c0`: `quality` and `pages-static`
+passed, while the browser job failed because the five-viewport dormant
+Dashboard harness used a page-global language-combobox locator after production
+activation added a second correctly labelled switcher. The test was scoped to
+the workspace navigation; no product behavior was weakened. Replacement run
+32412301898 then passed all required jobs for corrected test head
+`59cb11b3a3032a821058b0428dde78bb59484ec6`.
+
+The independent public smoke did not hide a transient observation: its first
+bounded attempt could not retrieve one same-origin hashed JavaScript asset.
+The second attempt retrieved the exact deployment marker, homepage and every
+discovered same-origin asset successfully; Live assignment and draft routes
+remained non-2xx for GET and POST `{}`. No response body or student data was
+sent or recorded. This was separate from the official Pages smoke job, whose
+log recorded success on its first attempt; no GitHub Actions workflow was
+rerun.
+
+A public Pages Playwright pass exercised 58 desktop/mobile product scenarios
+successfully. The two executions of the existing static-containment scenario
+were excluded from the final public-only invocation because that test
+intentionally hard-codes the local static server origin
+`http://127.0.0.1:3101`; when pointed at Pages it classified valid Pages assets
+as unexpected by design. Before exclusion, all 58 functional scenarios had
+already passed and only those two local-origin assertions failed. The final
+public-only command therefore passed 58/58, while the complete 60/60 suite had
+separately passed both the local production and local static-export gates.
+
+The product-deployment evidence above belongs to the product merge SHA
+`a8f479b98589df86db4e64efd7c9238ecf81e281`. After the docs-only evidence merge
+passed its own exact-main CI, exact-SHA Pages deployment and final public check,
+annotated tag `v0.8.0` was published for
+`1d3e79de99cacd56c896618b3edd71cf09322c59`.
+
+During development, an initial dev-server browser run passed 34/60 and exposed
+both incomplete test migration and two real controlled-state/storage-event
+integration defects. The implementation and deterministic setup were fixed;
+the unchanged final production candidate then passed 60/60 through `next
+start`, and the fresh static artifact passed 60/60. A separate deliberately
+parallel local diagnostic run also made one activation test exceed its
+one-second initial-render wait while four other gates competed for resources;
+the same file subsequently passed 9/9 in three consecutive isolated runs, and
+the required sequential `pnpm test` and `pnpm check` each passed all 766 Vitest
+tests. No retry setting, arbitrary sleep or global timeout increase was added.
+
+The v0.8.0 test scope must distinguish project-level state from workspace
+authority. Required evidence includes v0.7.1/v3/v2/v1 migration, invalid and
+divergent legacy states, quota/reserve/Web-Locks failures, crash recovery,
+same-project conflict, different-project preservation, pending-save switching,
+restore-as-new, replace, deletion, legacy cleanup, rotation, explicit index
+recovery, English/Simplified Chinese, 320px layout, existing five-stage flows,
+Tracker/Calendar/ICS, and absence of project-content network requests. Passing
+regression fixtures will not be described as a naturally exercised production
+race.
 
 ## v0.7.1 merged-main and public Pages evidence
 
@@ -253,7 +550,7 @@ The earlier v0.6.0 Pages record remains
 [Deploy Pages run 31881113364](https://github.com/Sion612/rubrictrail/actions/runs/31881113364)
 for SHA `67ff04a`.
 
-## Current release browser coverage
+## v0.7.0 release browser coverage
 
 The following scenarios describe the exact-main v0.7.0 runs shown in the
 automated-gates table, including the inherited v0.6.0 coverage.
@@ -337,7 +634,14 @@ asset request metadata.
 - Source scan found no committed key, token, private key, email or user-specific
   absolute path.
 
-## Production visual evidence
+## Historical visual evidence
+
+The saved screenshots in this repository predate the v0.8 **My Assignments**
+Dashboard, v0.8.1 date semantics and v0.8.2 mobile/recovery polish. They remain
+useful historical assignment-workspace references, but they are not current
+visual or cross-browser certification. Current automated functional and
+responsive evidence is recorded in the v0.8.0, v0.8.1 and v0.8.2 sections
+above. External student usability testing remains outstanding.
 
 - Local v0.6.0 candidate captures cover the Simplified Chinese welcome and
   sample workspace at 1440×900, 390×844 and 320×700. All six captures reported
@@ -349,7 +653,8 @@ asset request metadata.
   source-linked rubric and the evidence drawer open.
 - `docs/assets/rubrictrail-mobile.png`: 390×844 production viewport with the
   active workflow state, project context, confirmed weight and rubric summary.
-- The existing production captures have no development badge, stale toast,
+- In their recorded historical runs, the existing production captures had no
+  development badge, stale toast,
   preserved old scroll position or document-level horizontal overflow. The
   paste, mixed-batch, complete/not-complete weighting and v2/v3 conflict flows
   are functionally covered in CI but were not recaptured locally.

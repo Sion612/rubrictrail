@@ -3,15 +3,20 @@ type DashboardMessageSet<T extends Record<string, string>> = {
 };
 
 export const dashboardEn = {
-  workspaceEyebrow: "Workspace",
+  quickSample: "Try a sample",
+  checkTitle: "Check a draft",
+  checkDescription: "Compare a draft with your brief or rubric. No plan needed.",
+  startCheck: "Start check",
+  local: "Your work stays in this browser.",
   heading: "My assignments",
   description:
-    "Keep each brief, rubric, plan, check and progress trail in its own assignment.",
+    "Plan an assignment or check a draft on its own.",
   newAssignment: "New assignment",
   newAssignmentOptions: "Choose how to start a new assignment",
   uploadAssignment: "Upload assignment files",
   pasteAssignment: "Paste assignment details",
   restoreAssignment: "Restore assignment backup as new",
+  sampleAssignment: "Try the fictional sample",
   assignmentsHeading: "Assignments",
   assignmentCountOne: "1 assignment",
   assignmentCount: "{count} assignments",
@@ -33,19 +38,24 @@ export const dashboardEn = {
   overdue: "Overdue",
   emptyHeading: "No assignments yet",
   emptyDescription:
-    "Create your first assignment from files, pasted details or a RubricTrail backup.",
+    "Start with a file or paste the instructions from your course.",
   createFirst: "Create first assignment",
 } as const;
 
 export const dashboardZhCN = {
-  workspaceEyebrow: "作业空间",
+  quickSample: "试用示例",
+  checkTitle: "独立检查草稿",
+  checkDescription: "对照作业说明或评分标准核对草稿，无需先建计划。",
+  startCheck: "开始检查",
+  local: "你的内容只在此浏览器中处理。",
   heading: "我的作业",
-  description: "将每份作业的说明、评分标准、计划、检查和进度分别保存在独立项目中。",
+  description: "安排作业进度，或直接核对已有草稿。",
   newAssignment: "新建作业",
   newAssignmentOptions: "选择如何开始新作业",
   uploadAssignment: "上传作业文件",
   pasteAssignment: "粘贴作业详情",
   restoreAssignment: "把作业备份恢复为新作业",
+  sampleAssignment: "试用虚构示例",
   assignmentsHeading: "作业列表",
   assignmentCountOne: "1 份作业",
   assignmentCount: "{count} 份作业",
@@ -65,7 +75,7 @@ export const dashboardZhCN = {
   blocked: "被阻塞",
   overdue: "已逾期",
   emptyHeading: "还没有作业",
-  emptyDescription: "可通过上传文件、粘贴详情或 RubricTrail 备份创建第一份作业。",
+  emptyDescription: "上传文件，或直接粘贴课程里的作业要求。",
   createFirst: "创建第一份作业",
 } satisfies DashboardMessageSet<typeof dashboardEn>;
 

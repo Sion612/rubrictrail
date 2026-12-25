@@ -1,25 +1,32 @@
-import { expect, test, type Browser } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-async function fictionalOcrScreenshot(browser: Browser): Promise<Buffer> {
-  const fixturePage = await browser.newPage({ viewport: { width: 1600, height: 900 } });
-  try {
-    await fixturePage.setContent(`<!doctype html>
-      <html><head><style>
-        html,body { margin: 0; width: 1600px; height: 900px; background: white; }
-        main { padding: 90px; color: #111; font: 60px/1.55 Arial, "Microsoft YaHei", sans-serif; }
-        h1 { font-size: 72px; margin: 0 0 36px; }
-      </style></head><body><main>
-        <h1>Assignment title: Fictional OCR Brief</h1>
-        <div>Deadline: 24 September 2026</div>
-        <div>Word count: 1500 words</div>
-        <div>Use APA 7 referencing.</div>
-        <div>Rubric</div>
-        <div>分析 | 100%</div>
-      </main></body></html>`);
-    return await fixturePage.screenshot({ type: "png" });
-  } finally {
-    await fixturePage.close();
-  }
+import { openUploadAssignment } from "./workspace-helpers";
+
+async function fictionalOcrImage(page: Page): Promise<Buffer> {
+  // Render a real PNG without depending on a second tab's screenshot compositor.
+  const dataUrl = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 1600;
+    canvas.height = 900;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("A canvas context is required for the OCR fixture");
+    context.fillStyle = "white";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillStyle = "#111";
+    context.font = 'bold 72px Arial, "Microsoft YaHei", sans-serif';
+    context.fillText("Assignment title: Fictional OCR Brief", 90, 171);
+    context.font = '60px Arial, "Microsoft YaHei", sans-serif';
+    const lines = [
+      "Deadline: 24 September 2026",
+      "Word count: 1500 words",
+      "Use APA 7 referencing.",
+      "Rubric",
+      "分析 | 100%",
+    ];
+    lines.forEach((line, index) => context.fillText(line, 90, 305 + index * 93));
+    return canvas.toDataURL("image/png");
+  });
+  return Buffer.from(dataUrl.slice("data:image/png;base64,".length), "base64");
 }
 
 test("keeps OCR runtime deferred for a text-only intake", async ({ page }) => {
@@ -31,6 +38,7 @@ test("keeps OCR runtime deferred for a text-only intake", async ({ page }) => {
   });
 
   await page.goto(appPath);
+  await openUploadAssignment(page);
   await page.getByTestId("file-input").setInputFiles({
     name: "fictional-brief.txt",
     mimeType: "text/plain",
@@ -41,7 +49,7 @@ test("keeps OCR runtime deferred for a text-only intake", async ({ page }) => {
 });
 
 test("recognizes a fictional image locally and recovers from a damaged image", async ({
-  browser,
+  browserName,
   page,
 }, testInfo) => {
   const appPath = process.env.PLAYWRIGHT_APP_PATH || "/";
@@ -49,6 +57,26 @@ test("recognizes a fictional image locally and recovers from a damaged image", a
   const unexpectedNetwork: string[] = [];
   const ocrResponses: string[] = [];
   const browserErrors: string[] = [];
+  const coreResponses: Promise<{ url: string; status: number }>[] = [];
+
+  // Firefox can omit importScripts() inside the worker from page response
+  // events. Check the actual HTTP status in its resource timing entries too.
+  if (browserName === "firefox") {
+    page.on("worker", (worker) => {
+      if (!worker.url().endsWith("/ocr/worker.min.js")) return;
+      coreResponses.push(worker.evaluate(() => new Promise<{ url: string; status: number }>((resolve) => {
+        const observer = new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) {
+            if (entry instanceof PerformanceResourceTiming && entry.name.includes("/ocr/core/tesseract-core-")) {
+              observer.disconnect();
+              resolve({ url: entry.name, status: entry.responseStatus });
+            }
+          }
+        });
+        observer.observe({ type: "resource", buffered: true });
+      })));
+    });
+  }
 
   page.on("request", (request) => {
     const url = new URL(request.url());
@@ -70,13 +98,14 @@ test("recognizes a fictional image locally and recovers from a damaged image", a
   });
   page.on("pageerror", (error) => browserErrors.push(error.message));
 
-  const screenshot = await fictionalOcrScreenshot(browser);
+  const image = await fictionalOcrImage(page);
   await page.goto(appPath);
+  await openUploadAssignment(page);
   await page.getByTestId("file-input").setInputFiles([
     {
       name: "fictional-ocr-brief.png",
       mimeType: "image/png",
-      buffer: screenshot,
+      buffer: image,
     },
     {
       name: "damaged.png",
@@ -98,6 +127,17 @@ test("recognizes a fictional image locally and recovers from a damaged image", a
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBe(true);
 
+  await page.getByTestId("check-before-planning").click();
+  await expect(page.getByText(/Image text can contain mistakes/u)).toBeVisible();
+  await page.getByRole("button", { name: "Review requirements" }).click();
+  await expect(page.locator("#review-heading")).toBeFocused();
+  await expect(page.getByRole("textbox", { name: "Add a missing requirement" })).toBeVisible();
+  await expect(page.getByText("damaged.png")).toHaveCount(0);
+  for (const response of await Promise.all(coreResponses)) {
+    const url = new URL(response.url);
+    expect(url.origin).toBe(expectedOrigin);
+    ocrResponses.push(`${response.status} ${url.pathname}`);
+  }
   expect(ocrResponses.some((entry) => entry.includes("/ocr/worker.min.js"))).toBe(true);
   expect(ocrResponses.some((entry) => entry.includes("tesseract-core-") && entry.startsWith("200"))).toBe(true);
   expect(ocrResponses.some((entry) => entry.includes("eng.traineddata.gz") && entry.startsWith("200"))).toBe(true);

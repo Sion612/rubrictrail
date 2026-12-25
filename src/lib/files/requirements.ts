@@ -10,6 +10,9 @@ const METADATA = /^(?:(?:assignment|assessment|title|course|module|deadline|due|
 // also common in prose, so only use them under an explicit instruction heading.
 const LIST_ACTION = /^(?:(?:draw|propose|create|construct|design|reflect|show|calculate|present|write|list|map|build|state|select|assess|give|outline|develop|illustrate|make)\b|绘制|画出|绘出|提出|设计|展示|概述|阐述|标注|写出|列举|选择|找出|运用|反思|评估|计算|制定|给出|构建|提供|总结|结合)/iu;
 const OBSERVATIONS = /^(?:case (?:pack|data|facts)|observations?|staff observations|background|案例数据|案例背景|观察记录)\s*[:：]?$/iu;
+// A rubric can end without a new heading. Only unambiguous directions can
+// follow it implicitly, never arbitrary labels, descriptors or percentages.
+const SUBMISSION_DIRECTION = /^(?:(?:please\s+)?(?:(?:(?:you|students?)\s+)?(?:must|are required to|need to)|attach|submit|cite|include|provide|do not|use at least)\s+\S|(?:必须|请|不得|禁止|应当|附上|引用至少|至少引用|提交格式|提交方式)\S)/iu;
 
 interface SourceLine {
   trimmed: string;
@@ -33,7 +36,9 @@ export function instructionLines<T extends SourceLine>(
 
   for (const file of files) {
     let inList = false;
-    let excludedSection = false;
+    let section: "body" | "observations" | "rubric" | "afterRubric" = "body";
+    const lastRow = rubricRanges.findLast((row) =>
+      row.startOffset >= file[0].startOffset && row.startOffset < file[file.length - 1].endOffset);
     const content = file.filter(({ trimmed }) => trimmed && !METADATA.test(trimmed));
     // A short list with no headings can be intentional. Avoid promoting prose
     // from a longer document, including case-study observations, into this list.
@@ -50,15 +55,20 @@ export function instructionLines<T extends SourceLine>(
       const heading = rubricHeading(value);
       if (INSTRUCTION_HEADING.test(heading)) {
         inList = true;
-        excludedSection = false;
+        section = "body";
         continue;
       }
-      if (OBSERVATIONS.test(heading) || rubricHeadingPattern.test(heading)) {
+      const observations = OBSERVATIONS.test(heading);
+      if (observations || rubricHeadingPattern.test(heading)) {
         inList = false;
-        excludedSection = true;
+        section = observations ? "observations" : "rubric";
         continue;
       }
-      if (rubricRanges.some((item) => item.startOffset < line.endOffset && item.endOffset > line.startOffset)) continue;
+      const row = rubricRanges.find((item) => item.startOffset < line.endOffset && item.endOffset > line.startOffset);
+      if (row) {
+        if (section === "rubric" && row === lastRow) section = "afterRubric";
+        continue;
+      }
       const name = withoutBullet(value);
       const listed = name !== value;
       if (!name || METADATA.test(name) || /[:：]$/u.test(name) || /^(?:分析结果显示|数据显示|统计表明)/u.test(name)) {
@@ -66,13 +76,14 @@ export function instructionLines<T extends SourceLine>(
         continue;
       }
       const parsed = parseRubricCriterionLine(value);
-      if (!excludedSection && parsed?.weight != null) {
+      if (section === "body" && parsed?.weight != null) {
         candidates.push({ line, ...parsed });
       } else if ((inList && (listed || LIST_ACTION.test(name) || bareCriterionName(name) ||
                   file[index - 1]?.endOffset === line.startOffset)) ||
-                 (!excludedSection && INSTRUCTION.test(name))) {
+                 (section === "body" && INSTRUCTION.test(name)) ||
+                 (section === "afterRubric" && parsed?.weight == null && SUBMISSION_DIRECTION.test(name))) {
         instructions.push(line);
-      } else if (!excludedSection && (listed || plainList) && !/[%％]/u.test(value)) {
+      } else if (section === "body" && (listed || plainList) && !/[%％]/u.test(value)) {
         candidates.push({ line, name, weight: null });
       } else {
         inList = false;

@@ -6,6 +6,10 @@
   section headings. Inline splitting targets short labelled lines. It can miss
   dense paragraphs or unfamiliar formats. Verify the displayed source and
   supply missing requirements manually. The plan does not schedule a time of day.
+- After the final recognised rubric row, the checklist looks for explicit
+  submission directions. It may miss indirect wording or mistake a descriptor
+  for a direction. Case observations remain separate. Compare the checklist
+  with the source before marking the review complete.
 - A checklist is limited to 50 items. Long source lines can be skipped. Each
   manual requirement accepts up to 500 UTF-16 code units. Word and Han character
   counts include headings and references. Your course may count differently.

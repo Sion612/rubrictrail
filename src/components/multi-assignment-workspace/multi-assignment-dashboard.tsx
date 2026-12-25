@@ -9,6 +9,8 @@ import {
   FilePlus2,
   FileText,
   ListChecks,
+  LockKeyhole,
+  ScanText,
   Plus,
   Sparkles,
   Upload,
@@ -25,7 +27,7 @@ import {
   deriveWorkspaceDashboardModel,
   type WorkspaceDashboardProject,
 } from "@/components/multi-assignment-workspace/dashboard-model";
-import { localizeSystemText } from "@/lib/i18n/messages/views";
+import { courseLabel, localizeSystemText } from "@/lib/i18n/messages/views";
 
 import styles from "./multi-assignment-dashboard.module.css";
 
@@ -36,6 +38,7 @@ export interface MultiAssignmentDashboardProps {
   currentDate: string;
   onOpenAssignment: (projectId: string) => void;
   onNewAssignment: (method: NewAssignmentMethod) => void;
+  onStartCheck?: () => void;
   upNextLimit?: number;
 }
 
@@ -48,15 +51,18 @@ export function MultiAssignmentDashboard({
   currentDate,
   onOpenAssignment,
   onNewAssignment,
+  onStartCheck,
   upNextLimit = 5,
 }: MultiAssignmentDashboardProps) {
   const messages = useLocalizedMessages(dashboardEn, dashboardZhCN);
   const { locale, formatDate, formatNumber } = useI18n();
-  const [creationOpen, setCreationOpen] = useState(false);
+  const [menu, setMenu] = useState<"header" | "empty" | null>(null);
+  const creationOpen = menu !== null;
   const creationOptionsId = useId();
   const headingId = useId();
   const assignmentsHeadingId = useId();
   const upNextHeadingId = useId();
+  const creationAreaRef = useRef<HTMLDivElement>(null);
   const firstCreationOptionRef = useRef<HTMLButtonElement>(null);
   const creationOpenerRef = useRef<HTMLButtonElement | null>(null);
   const wasCreationOpenRef = useRef(false);
@@ -80,6 +86,22 @@ export function MultiAssignmentDashboard({
       restoreCreationFocusRef.current = true;
     }
     wasCreationOpenRef.current = creationOpen;
+  }, [creationOpen, menu]);
+
+  useEffect(() => {
+    if (!creationOpen) return;
+    function dismiss(event: Event) {
+      if (!(event.target instanceof Node) || creationAreaRef.current?.contains(event.target) ||
+          creationOpenerRef.current?.contains(event.target)) return;
+      restoreCreationFocusRef.current = false;
+      setMenu(null);
+    }
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+    };
   }, [creationOpen]);
 
   const dateLabel = (value: string) =>
@@ -87,29 +109,82 @@ export function MultiAssignmentDashboard({
   const countLabel = (template: string, count: number) =>
     formatDashboardMessage(template, { count: formatNumber(count) });
 
-  function toggleCreationOptions(opener: HTMLButtonElement) {
+  function toggleCreationOptions(opener: HTMLButtonElement, placement: "header" | "empty") {
     creationOpenerRef.current = opener;
     restoreCreationFocusRef.current = true;
-    setCreationOpen((current) => !current);
-  }
-
-  function openCreationOptions(opener: HTMLButtonElement) {
-    creationOpenerRef.current = opener;
-    restoreCreationFocusRef.current = true;
-    setCreationOpen(true);
+    setMenu((current) => current === placement ? null : placement);
   }
 
   function chooseCreationMethod(method: NewAssignmentMethod) {
     restoreCreationFocusRef.current = false;
-    setCreationOpen(false);
+    setMenu(null);
     onNewAssignment(method);
   }
+
+  const creationChoices = (
+    <div
+      ref={creationAreaRef}
+      id={creationOptionsId}
+      className={styles.creationOptions}
+      role="group"
+      aria-label={messages.newAssignmentOptions}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          restoreCreationFocusRef.current = true;
+          setMenu(null);
+        }
+      }}
+    >
+      <button
+        ref={firstCreationOptionRef}
+        type="button"
+        onClick={() => chooseCreationMethod("upload")}
+      >
+        <Upload aria-hidden="true" />
+        <span>{messages.uploadAssignment}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => chooseCreationMethod("paste")}
+      >
+        <FileText aria-hidden="true" />
+        <span>{messages.pasteAssignment}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => chooseCreationMethod("restore")}
+      >
+        <FilePlus2 aria-hidden="true" />
+        <span>{messages.restoreAssignment}</span>
+      </button>
+      <button
+        type="button"
+        onClick={() => chooseCreationMethod("sample")}
+      >
+        <Sparkles aria-hidden="true" />
+        <span>{messages.sampleAssignment}</span>
+      </button>
+    </div>
+  );
+
+  const checkRow = onStartCheck ? (
+    <section className={styles.checkRow}>
+      <ScanText aria-hidden="true" />
+      <div>
+        <h2>{messages.checkTitle}</h2>
+        <p>{messages.checkDescription}</p>
+      </div>
+      <button type="button" className={styles.checkAction} onClick={onStartCheck}>
+        {messages.startCheck} <ArrowRight aria-hidden="true" />
+      </button>
+    </section>
+  ) : null;
 
   return (
     <section className={styles.shell} aria-labelledby={headingId}>
       <header className={styles.header}>
         <div className={styles.headingCopy}>
-          <p className={styles.eyebrow}>{messages.workspaceEyebrow}</p>
           <h1
             id={headingId}
             data-workspace-dashboard-heading
@@ -124,61 +199,20 @@ export function MultiAssignmentDashboard({
           <button
             type="button"
             className={styles.newAssignmentButton}
-            aria-expanded={creationOpen}
-            aria-controls={creationOptionsId}
-            onClick={(event) => toggleCreationOptions(event.currentTarget)}
+            aria-expanded={menu === "header"}
+            title={messages.newAssignment}
+            aria-label={messages.newAssignment}
+            aria-controls={menu === "header" ? creationOptionsId : undefined}
+            onClick={(event) => toggleCreationOptions(event.currentTarget, "header")}
           >
             <Plus aria-hidden="true" />
-            {messages.newAssignment}
+            <span>{messages.newAssignment}</span>
           </button>
-          {creationOpen ? (
-            <div
-              id={creationOptionsId}
-              className={styles.creationOptions}
-              role="group"
-              aria-label={messages.newAssignmentOptions}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  event.preventDefault();
-                  restoreCreationFocusRef.current = true;
-                  setCreationOpen(false);
-                }
-              }}
-            >
-              <button
-                ref={firstCreationOptionRef}
-                type="button"
-                onClick={() => chooseCreationMethod("upload")}
-              >
-                <Upload aria-hidden="true" />
-                <span>{messages.uploadAssignment}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => chooseCreationMethod("paste")}
-              >
-                <FileText aria-hidden="true" />
-                <span>{messages.pasteAssignment}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => chooseCreationMethod("restore")}
-              >
-                <FilePlus2 aria-hidden="true" />
-                <span>{messages.restoreAssignment}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => chooseCreationMethod("sample")}
-              >
-                <Sparkles aria-hidden="true" />
-                <span>{messages.sampleAssignment}</span>
-              </button>
-            </div>
-          ) : null}
+          {menu === "header" ? creationChoices : null}
         </div>
       </header>
 
+      {model.assignments.length > 0 ? checkRow : null}
       {model.assignments.length > 0 ? (
         <>
           <section
@@ -209,7 +243,7 @@ export function MultiAssignmentDashboard({
                     aria-labelledby={titleId}
                   >
                     <div className={styles.cardHeading}>
-                      <p className={styles.course}>{assignment.course}</p>
+                      <p className={styles.course}>{courseLabel(assignment.course, locale)}</p>
                       <h3 id={titleId}>{assignment.title}</h3>
                     </div>
 
@@ -301,7 +335,6 @@ export function MultiAssignmentDashboard({
           >
             <div className={styles.upNextHeading}>
               <div>
-                <p className={styles.eyebrow}>{messages.workspaceEyebrow}</p>
                 <h2 id={upNextHeadingId}>{messages.upNextHeading}</h2>
               </div>
               <p>{messages.upNextDescription}</p>
@@ -354,23 +387,30 @@ export function MultiAssignmentDashboard({
         </>
       ) : (
         <section className={styles.emptyState} aria-labelledby={assignmentsHeadingId}>
-          <span className={styles.emptyIcon} aria-hidden="true">
-            <ListChecks />
-          </span>
-          <h2 id={assignmentsHeadingId}>{messages.emptyHeading}</h2>
-          <p>{messages.emptyDescription}</p>
-          <button
-            type="button"
-            className={styles.emptyAction}
-            aria-expanded={creationOpen}
-            aria-controls={creationOptionsId}
-            onClick={(event) => openCreationOptions(event.currentTarget)}
-          >
-            <Plus aria-hidden="true" />
-            {messages.createFirst}
-          </button>
+          <div>
+            <h2 id={assignmentsHeadingId}>{messages.emptyHeading}</h2>
+            <p>{messages.emptyDescription}</p>
+            <div className={styles.emptyActions}>
+              <button
+                type="button"
+                className={styles.emptyAction}
+                aria-expanded={menu === "empty"}
+                aria-controls={menu === "empty" ? creationOptionsId : undefined}
+                onClick={(event) => toggleCreationOptions(event.currentTarget, "empty")}
+              >
+                {messages.createFirst} <ArrowRight aria-hidden="true" />
+              </button>
+              {menu === "empty" ? creationChoices : null}
+              <button type="button" className={styles.quickSample} onClick={() => chooseCreationMethod("sample")}>
+                {messages.quickSample}
+              </button>
+            </div>
+          </div>
+          <div className={styles.notebook} aria-hidden="true" />
         </section>
       )}
+      {!model.assignments.length ? checkRow : null}
+      <p className={styles.local}><LockKeyhole aria-hidden="true" /> {messages.local}</p>
     </section>
   );
 }

@@ -4,6 +4,19 @@ This is dated compatibility evidence, not a blanket browser-support claim. It
 records one narrow, rendered pass through the public static demo using only the
 repository's fictional LumaLane material.
 
+## Draft check follow-up · 25 December 2026
+
+On the local static v0.9.0 candidate under `/rubrictrail/`, Playwright
+Chromium 149.0.7827.55, Playwright Firefox 151.0 and Playwright WebKit 26.5
+each displayed all four items after a Chinese paste, a Chinese TXT import
+and an English DOCX import. Each example contained two weighted rows followed
+by two explicit unweighted directions. The paste and DOCX paths used 1366×920,
+the TXT path 390×844. All nine checks reached four checked items without
+horizontal overflow. Chromium and Firefox also exported all four items.
+WebKit export was not checked. These were automated checks with fictional
+material on Windows. The separate full checklist below remains dated to its
+original public revision.
+
 ## Evidence snapshot
 
 - Date: 30 August 2026

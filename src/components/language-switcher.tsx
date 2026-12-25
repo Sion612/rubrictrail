@@ -1,6 +1,6 @@
 "use client";
 
-import { Languages } from "lucide-react";
+import { Globe } from "lucide-react";
 import { useI18n } from "@/components/locale-provider";
 import type { Locale } from "@/lib/i18n/types";
 
@@ -10,7 +10,7 @@ export function LanguageSwitcher({ compact = false }: { compact?: boolean }) {
   return (
     <div className={compact ? "language-switcher-group language-switcher-group--compact" : "language-switcher-group"}>
       <label className={compact ? "language-switcher language-switcher--compact" : "language-switcher"}>
-        <Languages aria-hidden="true" />
+        <Globe aria-hidden="true" />
         <span className={compact ? "visually-hidden" : undefined}>{t("language.label")}</span>
         <select
           aria-label={compact ? t("language.label") : undefined}

@@ -29,6 +29,24 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("heading", { name: "My assignments" })).toBeVisible();
 });
 
+test("a rubric followed by submission instructions retains all four checks in the export", async ({ page }) => {
+  await button(page, "Start check").click();
+  await page.locator("#review-source").fill(
+    "评分标准：\n流程分析 60%\n改进建议 40%\n\n必须附上访谈记录。\n请至少引用三篇文献。",
+  );
+  await button(page, "Review requirements").click();
+  const checks = page.getByRole("checkbox");
+  await expect(checks).toHaveCount(4);
+  for (const check of await checks.all()) await check.check();
+  await expect(page.getByText("4 of 4 checked")).toBeVisible();
+  const download = page.waitForEvent("download");
+  await button(page, "Save checklist").click();
+  const text = await readFile(await (await download).path(), "utf8");
+  expect(text).toContain("[x] 必须附上访谈记录。");
+  expect(text).toContain("[x] 请至少引用三篇文献。");
+  await expectNoHorizontalOverflow(page);
+});
+
 test("a Chinese checklist stays in this tab, locates evidence and exports only review notes", async ({ page, baseURL }) => {
   if (!baseURL) throw new Error("A browser origin is required");
   const origin = new URL(baseURL).origin;

@@ -72,6 +72,11 @@ point values carries them into the checklist and its text export. Compare them
 with the source excerpts. Percentage fields stay blank until percentages are
 supplied. Distinguish repeated names if the original gives different marks.
 
+The checklist also looks for explicit directions after the last recognised
+rubric row, such as "Attach a transcript" or "Cite at least three sources".
+These lines carry no marks. Use a separate **Submission requirements**
+heading for less direct instructions and check the list against your brief.
+
 ## What works today
 
 ### v0.8.2: sharing, recovery and mobile reliability

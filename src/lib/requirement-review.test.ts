@@ -9,6 +9,41 @@ import {
 } from "@/lib/requirement-review";
 
 describe("standalone checks", () => {
+  it.each([
+    ["评分标准：\n流程分析 60%\n改进建议 40%", "必须附上访谈记录。", "请至少引用三篇文献。"],
+    ["Rubric:\nProcess analysis 60%\nRecommendations 40%", "You must attach the interview transcript.", "Cite at least three sources."],
+    ["Rubric:\nAnalysis 18 marks\nEvidence 12 marks", "Please attach a transcript.", "Do not include participant names."],
+  ])("keeps explicit instructions after the last row of %s", async (rubric, first, second) => {
+    const text = [rubric, "", first, second].join("\n");
+    const parsed = await parseAssignmentFiles([new File([text], "brief.txt")]);
+    for (const source of [text, parsed]) {
+      const summary = buildUploadedAssignmentSummary(source);
+      const list = checklistFromSummary(summary);
+      expect(summary.rubric.criteria).toHaveLength(2);
+      expect(list.items.slice(2).map(({ name, weight }) => [name, weight]))
+        .toEqual([[first, null], [second, null]]);
+      for (const { evidence } of list.items.slice(2)) {
+        const original = typeof source === "string" ? source : source.text;
+        expect(original.slice(evidence?.startOffset, evidence?.endOffset)).toBe(evidence?.excerpt);
+      }
+    }
+  });
+
+  it("keeps rubric descriptions, observations and unrelated files out of the checklist", async () => {
+    const text = [
+      "Rubric", "Design 60%", "You must justify your design for full marks.", "Evidence 40%",
+      "Excellent work uses relevant examples.", "分析结果显示满意度上升。", "Attach a consent form.",
+      "Case data", "You must call before collecting the keys.", "必须先登记。",
+    ].join("\n");
+    const parsed = await parseAssignmentFiles([
+      new File([text], "brief.txt"),
+      new File(["Background\nPlease contact the museum."], "case.txt"),
+    ]);
+    const review = checklistFromSummary(buildUploadedAssignmentSummary(parsed));
+    expect(review.items.map(({ name }) => name)).toEqual(["Design", "Evidence", "Attach a consent form."]);
+    expect(review.items[2].evidence?.fileName).toBe("brief.txt");
+  });
+
   it("distinguishes brief instructions from case observations and rubric weights", () => {
     const summary = buildUploadedAssignmentSummary(
       readFileSync("samples/lumalane-assignment-brief.txt", "utf8"),

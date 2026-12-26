@@ -1521,7 +1521,7 @@ function extractRubric(
     }
     if (line.trimmed.length > MAX_EVIDENCE_EXCERPT_CHARACTERS) continue;
     const heading = rubricHeading(line.trimmed);
-    const columns = rubricColumns(heading);
+    const columns = rubricColumns(line.raw);
     if (columns || RUBRIC_HEADING_PATTERN.test(heading)) {
       weightTableEnd = 0;
       const end = source?.pages.length ? source.pages.find((page) =>
@@ -1531,18 +1531,24 @@ function extractRubric(
       foundHeading = true;
       continue;
     }
-    if (RUBRIC_END_HEADING_PATTERN.test(heading) || INSTRUCTION_HEADING.test(heading)) section = false;
+    if (RUBRIC_END_HEADING_PATTERN.test(heading) || INSTRUCTION_HEADING.test(heading)) {
+      section = false;
+      table = null;
+    }
     if (!section || isWeightCell(line.trimmed)) continue;
     const image = source?.origin === "ocr";
     if (source && (image || source.kind === "pdf") && hasWeightHeader(heading)) {
+      table = null;
       weightTableEnd = image ? source.endOffset : source.pages.find((page) =>
         line.startOffset >= page.startOffset && line.endOffset <= page.endOffset)?.endOffset ?? 0;
       continue;
     }
     const value = image ? compactHan(line.trimmed) : line.trimmed;
-    if (table && (line.endOffset > table.end || !line.raw.includes(table.columns.separator))) table = null;
-    let parsed: Omit<UploadedRubricCriterion, "evidence"> | null = table
-      ? tableCriterion(line.raw, table.columns)
+    if (table && line.endOffset > table.end) table = null;
+    // A group label can separate rows without changing their column order.
+    const rowColumns = table && line.raw.includes(table.columns.separator) ? table.columns : null;
+    let parsed: Omit<UploadedRubricCriterion, "evidence"> | null = rowColumns
+      ? tableCriterion(line.raw, rowColumns)
       : parsePointCriterionLine(value) ?? parseRubricCriterionLine(value);
     if (!table && !parsed && line.endOffset <= weightTableEnd) parsed = flattenedTableCriterion(value);
     let row = line;
@@ -1662,6 +1668,7 @@ function isSafeInferredTitle(value: string): boolean {
     !/\b(?:opens?|closes?|feedback due|available (?:from|until))\b/iu.test(value) &&
     !/^(?:任务发布|作业发布|交作业|课程名称|course title|choose\b|please\b|截止|提交|字数|引用|参考文献|(?:assessment )?(?:due|deadline|submission|submit by)\b)/iu.test(value) &&
     !RUBRIC_HEADING_PATTERN.test(rubricHeading(value)) &&
+    !rubricColumns(value) &&
     !/[%％]|^\d[\d,]*\s*words?\b/iu.test(value) &&
     !/(?:due(?:\s+date)?|deadline|submission date|word\s*(?:count|limit)|referenc(?:e|ing)\s+style)\s*[:\-–—]/i.test(
       value,

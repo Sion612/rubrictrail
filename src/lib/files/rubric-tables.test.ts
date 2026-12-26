@@ -7,6 +7,9 @@ describe("explicit rubric table columns", () => {
   it.each([
     "| Criterion | Weight | Description |\n| --- | --- | --- |\n| Analysis | | 60% |\n| Structure | | 40% |",
     "Criterion\tWeight\tDescription\nAnalysis\t\t60%\nStructure\t\t40%",
+    "Weight | Criterion | Description\n | Analysis | 60%\n | Structure | 40%",
+    "| Weight | Criterion | Description |\n| | Analysis | 60% |\n| | Structure | 40% |",
+    "Criterion | Weight | Description\nAnalysis | | 60%\nContent\nStructure | | 40%",
     "Rubric\nCriterion | Weight | Weight\nAnalysis | | 60%\nStructure | 40% |",
     "Rubric\nCriterion | Weight | Grade\nAnalysis | 70–80% | 60%\nStructure | ? | 40%",
   ])("keeps a missing weight blank when the description is a percentage in %s", (text) => {
@@ -51,6 +54,7 @@ describe("explicit rubric table columns", () => {
     "| Weight | Description | Criterion |\n| -- | -- | -- |\n| 60% | 80–100% | Analysis |\n| 40% | | Structure |",
     "说明\t评分项\t权重\n优秀 80–100%\tAnalysis\t60%\n一般 50–60%\tStructure\t40%",
     "No. | Criterion | Description | Weight\n1 | Analysis | 80% | 60%\n2 | Structure | 90% | 40%",
+    "No. | Criterion | Weight | Description\n | Analysis | 60% | 90%\n | Structure | 40% | 60%",
     "Criterion | Weight\nAnalysis | 60%\nWeight\tCriterion\n40%\tStructure",
   ])("uses both named columns in the declared order for %s", (text) => {
     const { rubric } = summarize(text);
@@ -62,6 +66,17 @@ describe("explicit rubric table columns", () => {
   it("keeps an empty leading cell and skips a row without a criterion", () => {
     const text = "Weight\tCriterion\tDescription\n\tAnalysis\t75%\n40%\t\tOther text";
     expect(summarize(text).rubric.criteria).toMatchObject([{ name: "Analysis", weight: null }]);
+  });
+
+  it("keeps the declared layout across groups and ends it at a new section", () => {
+    const text = "Weight\tCriterion\tGrade\nGroup A\n60%\tAnalysis\t90%\nGroup B\n40%\tStructure\t80%\nCase data\n10%\tSales\t20%\nRubric\nEvidence\t10%";
+    const { title, rubric } = summarize(text);
+    expect(rubric.criteria.map(({ name, weight }) => [name, weight]))
+      .toEqual([["Analysis", 60], ["Structure", 40], ["Evidence", 10]]);
+    expect(title.value).toBeNull();
+    for (const { evidence } of rubric.criteria) {
+      expect(text.slice(evidence.startOffset, evidence.endOffset)).toEqual(evidence.excerpt);
+    }
   });
 
   it("ignores repeated criterion columns and resets when a new table starts", () => {

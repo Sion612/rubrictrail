@@ -2,6 +2,12 @@
 
 ## Independent checks in this checkout
 
+- The optional first-use form opens a public GitHub issue. A GitHub account
+  is required. The app sends no workspace data with the link. Responses are
+  voluntary and cannot establish completion rates across all visitors.
+- A fictional checklist starts unchecked. Checking both boxes records your
+  own review for this session only. It does not create a saved assignment.
+
 - Imported text can have ambiguous dates, unexpected reading order or unclear
   section headings. Inline splitting targets short labelled lines. It can miss
   dense paragraphs or unfamiliar formats. Verify the displayed source and

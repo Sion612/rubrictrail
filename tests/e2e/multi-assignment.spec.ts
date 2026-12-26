@@ -90,8 +90,10 @@ async function holdNextWorkspaceLock(page: Page) {
     });
     Object.defineProperty(manager, "request", {
       configurable: true,
-      value: (...args: unknown[]) =>
-        gate.then(() => Reflect.apply(originalRequest, manager, args)),
+      value: (...args: unknown[]) => {
+        Reflect.set(window, "__rubricTrailLockRequested", true);
+        return gate.then(() => Reflect.apply(originalRequest, manager, args));
+      },
     });
   });
 }
@@ -108,6 +110,24 @@ async function releaseWorkspaceLock(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await resetWorkspace(page);
+});
+
+test("narrow assignment intake keeps the sample action clickable", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openNewAssignment(page, "paste");
+  const sample = page.getByTestId("try-sample");
+  await sample.evaluate((button) => button.scrollIntoView({ block: "end" }));
+  await expect(sample).toBeInViewport({ ratio: 0.9 });
+
+  // Use a real pointer click without Playwright scrolling the button away from an overlay.
+  const bounds = await sample.boundingBox();
+  if (!bounds) throw new Error("The fictional sample action has no visible bounds");
+  await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await expect(assignmentPageHeading(
+    page,
+    "Reducing Collection Delays at LumaLane Market",
+  )).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 });
 
 test("My assignments keeps two independent local assignments across dashboard, reload, locale and viewports", async ({ page }, testInfo) => {
@@ -159,6 +179,7 @@ test("My assignments keeps two independent local assignments across dashboard, r
   await page.getByRole("button", { name: /Check/ }).first().click();
   const independentDraft = "Fictional memo draft that belongs only to the second assignment.";
   await page.getByTestId("uploaded-review-text").fill(independentDraft);
+  await expect(page.getByTestId("uploaded-review-text")).toHaveValue(independentDraft);
   await returnToAssignments(page);
   await page.reload();
   await expect(page.getByRole("heading", { name: "My assignments" })).toBeVisible();
@@ -181,6 +202,121 @@ test("My assignments keeps two independent local assignments across dashboard, r
   }
   await expectLiveBoundary(page);
   expect(externalRequests).toEqual([]);
+});
+
+test("switching steps preserves focus already placed in the new draft field", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await createSampleAssignment(page);
+  const steps = page.locator(".mobile-workflow button");
+  const draft = page.getByTestId("draft-text");
+  // Visit Check once to load its deferred component before testing a fast return.
+  await steps.nth(3).click();
+  await expect(draft).toBeVisible();
+  await steps.first().click();
+  await expect(draft).toHaveCount(0);
+  await expect(page.locator("#workspace-main")).toBeFocused();
+  // Place focus as soon as the new view mounts, before the pending frame
+  // for keyboard navigation can take it away from an active editor.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const draft = document.querySelector<HTMLTextAreaElement>('[data-testid="draft-text"]');
+      if (!draft) return;
+      observer.disconnect();
+      draft.focus();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await steps.nth(3).click();
+  await expect(draft).toBeVisible();
+  await page.evaluate(() => new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+  await expect(draft).toBeFocused();
+  await page.keyboard.type("First words");
+  await expect(draft).toHaveValue(/First words/);
+});
+
+test("All assignments waits for a busy autosave and preserves edits made during the write", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await createSampleAssignment(page);
+  await holdNextWorkspaceLock(page);
+  const plan = page.locator(".mobile-workflow button").nth(2);
+  await plan.click();
+  await page.waitForFunction(() => Reflect.get(window, "__rubricTrailLockRequested") === true);
+  const firstTask = page.getByTestId("task-p1").getByRole("checkbox");
+  await firstTask.check();
+  await page.getByRole("button", { name: "All assignments", exact: true }).click();
+  await expect(plan).toHaveAttribute("aria-current", "step");
+  await releaseWorkspaceLock(page);
+  await expect(page.getByText(/latest change was not saved locally/)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "My assignments" })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("button", { name: /^Open assignment: Reducing Collection/ }).click();
+  await expect(plan).toHaveAttribute("aria-current", "step");
+  await expect(firstTask).toBeChecked();
+});
+
+test("a rejected storage lock keeps the edit open and allows a later retry", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await createSampleAssignment(page);
+  const plan = page.locator(".mobile-workflow button").nth(2);
+  await expect(plan).toBeVisible();
+  const before = await readAllLocalStorage(page);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.locks, "request", {
+      configurable: true,
+      value: () => Promise.reject(new Error("Simulated storage lock failure")),
+    });
+  });
+  await plan.click();
+  await page.getByRole("button", { name: "All assignments", exact: true }).click();
+  const warning = page.getByText(/latest change was not saved locally/);
+  await expect(warning).toBeVisible();
+  await expect(plan).toHaveAttribute("aria-current", "step");
+  expect(await readAllLocalStorage(page)).toEqual(before);
+
+  await page.evaluate(() => Reflect.deleteProperty(navigator.locks, "request"));
+  await returnToAssignments(page);
+  await expect(warning).toHaveCount(0);
+  await page.getByRole("button", { name: /^Open assignment: Reducing Collection/ }).click();
+  await expect(plan).toHaveAttribute("aria-current", "step");
+});
+
+test("an autosave notice clearing mid-click leaves All assignments under the pointer", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await createSampleAssignment(page);
+  const steps = page.locator(".mobile-workflow button");
+  const all = page.getByRole("button", { name: "All assignments", exact: true });
+  const warning = page.getByText(/latest change was not saved locally/);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator.locks, "request", {
+      configurable: true,
+      value: () => Promise.reject(new Error("Simulated storage lock failure")),
+    });
+  });
+  await steps.nth(1).click();
+  await expect(warning).toBeVisible();
+  await workspaceLanguageSwitcher(page).selectOption("zh-CN");
+  await expect(page.getByText(/最新修改尚未保存到本地/)).toBeVisible();
+  await workspaceLanguageSwitcher(page).selectOption("en");
+  await page.evaluate(() => Reflect.deleteProperty(navigator.locks, "request"));
+  await holdNextWorkspaceLock(page);
+  await steps.nth(2).click();
+  await page.waitForFunction(() => Reflect.get(window, "__rubricTrailLockRequested") === true);
+  await expect(warning).toBeVisible();
+  await all.scrollIntoViewIfNeeded();
+  const bounds = await all.boundingBox();
+  if (!bounds) throw new Error("No return button");
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.mouse.down();
+  await releaseWorkspaceLock(page);
+  await expect(warning).toHaveCount(0);
+  const after = await all.boundingBox();
+  await page.mouse.up();
+  expect(after).toEqual(bounds);
+  await expect(page.getByRole("heading", { name: "My assignments" })).toBeVisible();
+  await page.getByRole("button", { name: /^Open assignment: Reducing Collection/ }).click();
+  await expect(steps.nth(2)).toHaveAttribute("aria-current", "step");
 });
 
 test("an exact v0.7 active record migrates once without deleting its legacy source", async ({ page }) => {

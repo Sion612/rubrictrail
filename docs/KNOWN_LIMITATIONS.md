@@ -1,5 +1,30 @@
 # Known limitations
 
+## Independent checks in this checkout
+
+- Imported text can have ambiguous dates, unexpected reading order or unclear
+  section headings. Inline splitting targets short labelled lines. It can miss
+  dense paragraphs or unfamiliar formats. Verify the displayed source and
+  supply missing requirements manually. The plan does not schedule a time of day.
+- After the final recognised rubric row, the checklist looks for explicit
+  submission directions. It may miss indirect wording or mistake a descriptor
+  for a direction. Case observations remain separate. Compare the checklist
+  with the source before marking the review complete.
+- A checklist is limited to 50 items. Long source lines can be skipped. Each
+  manual requirement accepts up to 500 UTF-16 code units. Word and Han character
+  counts include headings and references. Your course may count differently.
+- Word overlap can miss paraphrases and negations or highlight an irrelevant
+  passage. Missing matches do not prove an omission. A checked box records a
+  human decision. Neither the list nor its progress predicts a grade.
+- Corrections in the checklist affect only that review. They do not rewrite
+  the source text, the confirmation form or a saved project. A points label
+  is copied from a recognised row. Verify it against the original document.
+- Unsaved checks disappear on leaving the page. A downloaded checklist can
+  contain sensitive requirements and notes. It is plain text and cannot
+  restore a review session.
+
+## Project and platform limits
+
 1. **Calendar dates are targets, not appointments.** The Plan Calendar and `.ics`
    export use each task's target completion date. RubricTrail does not invent
    study-time blocks, reminders, provider sync or subscription URLs. Importing

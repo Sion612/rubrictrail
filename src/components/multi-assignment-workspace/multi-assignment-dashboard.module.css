@@ -9,15 +9,10 @@
 .header {
   display: flex;
   min-width: 0;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 1.5rem;
-  padding: clamp(1.25rem, 3vw, 2.25rem);
-  border: 1px solid var(--line, #cfd8d3);
-  border-radius: 0.875rem;
-  background:
-    linear-gradient(120deg, rgba(221, 238, 232, 0.72), rgba(255, 255, 255, 0.96) 55%),
-    var(--surface, #ffffff);
+  gap: 1.3rem;
+  margin: clamp(1rem, 1.8vw, 1.65rem) 0 2rem;
 }
 
 .headingCopy {
@@ -25,29 +20,20 @@
   max-width: 43rem;
 }
 
-.eyebrow {
-  margin: 0 0 0.5rem;
-  color: var(--teal-dark, #074c42);
-  font-size: 0.72rem;
-  font-weight: 760;
-  letter-spacing: 0.105em;
-  text-transform: uppercase;
-}
-
 .header h1 {
   margin: 0;
   font-family: var(--font-display, Georgia, serif);
-  font-size: clamp(2rem, 4vw, 3.4rem);
-  font-weight: 600;
+  font-size: clamp(2rem, 4vw, 3.25rem);
+  font-weight: 770;
   letter-spacing: -0.035em;
   overflow-wrap: anywhere;
 }
 
 .description {
   max-width: 40rem;
-  margin: 0.75rem 0 0;
-  color: var(--muted, #53625d);
-  font-size: 1rem;
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 1.12rem;
 }
 
 .creationArea {
@@ -72,7 +58,8 @@
 
 .newAssignmentButton,
 .emptyAction {
-  padding: 0.75rem 1rem;
+  font-size: 1.02rem;
+  padding: 0.8rem 1.25rem;
   border: 1px solid var(--teal, #0b6b5b);
   background: var(--teal, #0b6b5b);
   color: #ffffff;
@@ -429,32 +416,82 @@
 
 .emptyState {
   display: grid;
-  justify-items: center;
-  padding: clamp(2rem, 6vw, 4.5rem) 1rem;
-  text-align: center;
+  grid-template-columns: 1.12fr 1fr;
+  align-items: center;
+  padding: 1.35rem 0 1.35rem clamp(1.5rem, 3.25vw, 2.8rem);
 }
 
-.emptyIcon {
+.emptyState h2 {
+  font-size: clamp(1.6rem, 3.1vw, 2.45rem);
+  letter-spacing: -0.032em;
+  font-weight: 750;
+}
+
+.emptyState p, .checkRow p {
+  color: var(--muted);
+  margin: 0.85rem 0 1.95rem;
+  font-size: 1.08rem;
+}
+
+.notebook {
+  aspect-ratio: 1.47;
+  background: url("./notebook.webp") center / 112% auto no-repeat;
+}
+
+.emptyActions, .quickSample, .checkAction, .local {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.emptyActions { position: relative; }
+.emptyActions .creationOptions {
+  z-index: 3;
+  left: 0;
+  right: auto;
+  width: min(22rem, 100%);
+}
+
+.quickSample, .checkAction {
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  min-height: 2.9rem;
+  background: var(--surface);
+  padding: 0.7rem 1.1rem;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 1.02rem;
+  color: var(--teal);
+  justify-content: center;
+}
+
+.quickSample:hover, .checkAction:hover { background: var(--teal-pale); }
+.checkAction { border-color: currentColor; }
+.checkRow {
   display: grid;
-  width: 3rem;
-  height: 3rem;
-  margin-bottom: 1rem;
-  place-items: center;
-  border-radius: 50%;
-  background: var(--teal-pale, #ddeee8);
-  color: var(--teal-dark, #074c42);
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.875rem;
+  margin-top: 1.35rem;
+  padding: 1.35rem 1.75rem;
+  gap: 1.4rem;
 }
-
-.emptyIcon svg {
-  width: 1.45rem;
-  height: 1.45rem;
+.checkRow > svg {
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 1.1rem;
+  background: var(--teal-pale);
+  border-radius: 0.875rem;
+  color: var(--teal-dark);
 }
-
-.emptyState p {
-  max-width: 34rem;
-  margin: 0.65rem 0 1.25rem;
-  color: var(--muted, #53625d);
-}
+.checkRow h2 { font-size: 1.55rem; margin: 0; font-weight: 740; }
+.checkRow > div { border-left: 1px solid var(--line); padding-left: 1.4rem; }
+.checkRow p { font-size: 1rem; margin: 0.3rem 0 0; }
+.local { margin: 1.4rem 0; font-size: 0.95rem; color: var(--muted); flex-wrap: nowrap; }
+.local svg { flex: none; }
 
 @media (max-width: 1024px) {
   .assignmentGrid {
@@ -471,21 +508,64 @@
 }
 
 @media (max-width: 768px) {
-  .header,
+  .emptyState {
+    position: relative;
+    padding: clamp(1rem, 5vw, 1.5rem);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .emptyState h2, .emptyState p {
+    max-width: calc(100% - min(25vw, 8rem));
+    text-wrap: pretty;
+  }
+  .emptyState h2 { font-size: clamp(1.35rem, 5.9vw, 1.65rem); text-wrap: balance; }
+  .notebook {
+    position: absolute;
+    top: 1rem;
+    right: 0.5rem;
+    width: min(28vw, 9rem);
+    pointer-events: none;
+  }
+  .emptyActions { gap: 0.25rem; }
+  .emptyState p { margin: 0.65rem 0 1rem; font-size: 1rem; }
+  .emptyAction, .quickSample, .checkAction { width: 100%; }
+  .checkRow { gap: 0.9rem; padding: 1.2rem; grid-template-columns: auto minmax(0, 1fr); }
+  .checkRow h2 { font-size: 1.25rem; }
+  .checkRow > svg { height: 2.9rem; width: 2.9rem; padding: 0.65rem; }
+  .checkRow > div { padding: 0; border: 0; }
+  .checkRow p { font-size: 0.94rem; }
+  .checkAction { grid-column: 1 / -1; }
+  .header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin: 0.9rem 0 1.2rem;
+    gap: 0.4rem 0.8rem;
+  }
+  .headingCopy { display: contents; }
+  .header h1 { grid-row: 1; font-size: clamp(1.65rem, 7.5vw, 2rem); }
+  .description { grid-column: 1 / -1; grid-row: 2; font-size: 1rem; margin: 0; }
+  .creationArea { grid-column: 2; grid-row: 1; }
+  .newAssignmentButton {
+    width: 2.75rem;
+    padding: 0;
+    color: var(--teal);
+    border-color: var(--line);
+    background: var(--surface);
+  }
+  .newAssignmentButton:hover { background: var(--teal-pale); }
+  .newAssignmentButton svg { width: 1.4rem; height: 1.4rem; }
+  .newAssignmentButton span { display: none; }
+
   .sectionHeading,
   .upNextHeading {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .creationArea,
-  .newAssignmentButton {
-    width: 100%;
-  }
+  .creationOptions { width: min(22rem, calc(100vw - 2rem)); }
 
-  .creationOptions {
+  .emptyActions .creationOptions {
     position: static;
-    width: 100%;
+    flex-basis: 100%;
     margin-top: 0.5rem;
     box-shadow: none;
   }
@@ -501,7 +581,6 @@
     padding: 0.75rem;
   }
 
-  .header,
   .assignmentsSection,
   .upNextSection {
     padding: 0.9rem;

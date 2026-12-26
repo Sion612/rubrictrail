@@ -1,10 +1,13 @@
+import type { AssignmentFileErrorCode } from "@/lib/files/parse-assignment-files";
+
 export const intakeEn = {
   homeAria: "RubricTrail home",
   demoLabel: "Local demo · no credits",
   demoDescription: "Uses deterministic sample analysis. No OpenAI request is sent.",
   welcomeTitle: "Turn the brief into a plan you can prove.",
-  welcomeLede:
-    "RubricTrail connects every requirement to the rubric, the work you need to do, and the evidence you still need to build.",
+  welcomeLede: "Review the key details, plan your work or check a draft against the original requirements.",
+  sampleTitle: "Try a fictional assignment",
+  sampleIntro: "Explore a sample brief, rubric and draft. This creates a separate sample in your local workspace.",
   sampleLoading: "Reading sample brief…",
   sampleCta: "Explore the 2-minute demo",
   workflowAria: "RubricTrail workflow",
@@ -23,8 +26,7 @@ export const intakeEn = {
     "RubricTrail coaches the process. It never invents sources, data, or a submission.",
   startEyebrow: "Start a new project",
   startTitle: "Add your assignment",
-  startBody:
-    "Upload a file or paste instructions from your course page. RubricTrail parses assignment content locally in this browser; the app does not upload it or send it to an AI service.",
+  startBody: "Files and text stay in this browser.",
   extractionLimit:
     "Automatic field detection currently works best with English assignment materials. For Chinese materials, upload or paste the source and verify every detected field before saving.",
   intakeModeAria: "Choose how to add your assignment",
@@ -78,13 +80,12 @@ export const intakeEn = {
   briefLabel: "Assignment brief or instructions",
   required: "Required",
   briefPlaceholder:
-    "Include the task, deadline, word count and submission rules if available.",
+    "Paste your course instructions here…",
   briefHint:
     "Include the task, deadline, word count and submission rules if available.",
   rubricLabel: "Rubric or marking criteria",
   optional: "Optional",
-  rubricPlaceholder:
-    "Paste criterion names and any published percentages. You can add criteria later.",
+  rubricPlaceholder: "One criterion per line, for example\nAnalysis 60%\nRecommendations 40%",
   rubricHint:
     "Paste criterion names and any percentages explicitly published in the rubric. RubricTrail will not estimate missing weights.",
   charactersCombined: "{current} / {maximum} characters combined",
@@ -107,7 +108,7 @@ export const intakeEn = {
   reviewDetails: "Review assignment details",
   localProcessingTitle: "Local processing.",
   localProcessingBody:
-    "RubricTrail does not send selected file contents or pasted text to an analysis service. Confirmed fields, short excerpts, self-check notes and progress may be saved in this browser; full source text is not retained.",
+    "RubricTrail parses assignment content locally in this browser; the app does not upload it or send it to an AI service. Confirmed fields, short excerpts, self-check notes and progress may be saved in this browser. Full source text is not retained.",
   backupEyebrow: "Continue an existing project",
   backupTitle: "Already have a RubricTrail backup?",
   backupBody:
@@ -125,8 +126,18 @@ export const intakeEn = {
   summaryStatusComplete: "Local parse complete",
   summaryEyebrow: "Review before saving",
   summaryTitle: "Confirm what the assignment says.",
-  summaryIntro:
-    "RubricTrail filled only what it could locate in the source. Edit anything that is missing or ambiguous; your confirmation, not a guess, creates the project.",
+  summaryIntro: "Compare the suggestions with your original. Complete the form to save a plan, or check a draft now.",
+  standalone: "Check a draft without a plan",
+  requirements: "Instructions from your brief",
+  requirementsHelp: "Check the original for anything missed. These instructions can be reviewed separately from the rubric.",
+  noCitation: "Not specified",
+  noCitationCta: "No citation style specified",
+  incompleteCta: "Check without filling the form",
+  reviewNow: "Check draft now",
+  discardEdits: "Return to import? Edits made in this preview will be lost.",
+  switchToSample: "Open the sample instead? Pasted text and the current file selection will be lost.",
+  saveFailed: "Could not create the assignment. Your entries are still here. Check local storage or return to your assignments.",
+  saving: "Creating assignment…",
   chineseReviewWarning:
     "Automatic extraction is currently optimized for English materials. For Chinese source text, compare every field and criterion with the original before creating the project.",
   partialSummaryTitle:
@@ -135,9 +146,9 @@ export const intakeEn = {
     "Files listed below were not included in any detected field or source excerpt. Check anything marked missing before creating the project.",
   reviewFileSelection: "Review file selection",
   readableSourceOne:
-    "{count} readable source · {words} source words · processed locally for this preview; full source text is not stored",
+    "{count} readable source · processed in this browser. Full text is not saved.",
   readableSourceMany:
-    "{count} readable sources · {words} source words · processed locally for this preview; full source text is not stored",
+    "{count} readable sources · processed in this browser. Full text is not saved.",
   confirmationItems: "Items that need your confirmation",
   detailsEyebrow: "Project details",
   detailsTitle: "Check the planning inputs",
@@ -235,6 +246,15 @@ export const intakeEn = {
   warningTitleMissing: "Assignment title was not found in the uploaded text.",
   warningTitleInferred:
     "The title was inferred from the first heading; verify it against the brief.",
+  checkDeadline: "Check the deadline against the source and choose a date.",
+  dateOnly: "The plan saves the day only. Check the submission time and time zone in your course materials.",
+  chooseDate: "Use {date}",
+  checkTime: "Deadline in the original",
+  dateLimit: "Showing the first six date references. Check the full instructions.",
+  rubricLimit: "Only the first 50 criteria are shown. Review the original rubric before continuing.",
+  conflictingWeights: "The same criterion has conflicting marks or weights. Keep the correct row or distinguish the names.",
+  zeroWeight: "A zero weight needs review. Check the original before using percentages.",
+  errorDuplicateName: "Criterion {number} has a duplicate name. Remove the duplicate or distinguish the two requirements.",
   warningDeadlineMissing: "Due date was not found; add it before relying on the plan.",
   warningWordsMissing: "Word count was not found in the uploaded text.",
   warningCitationMissing: "Citation or referencing style was not found.",
@@ -287,8 +307,9 @@ export const intakeZhCN = {
   demoLabel: "本地演示 · 无需点数",
   demoDescription: "使用确定性的示例分析，不会发送 OpenAI 请求。",
   welcomeTitle: "把作业要求变成一份有据可查的计划。",
-  welcomeLede:
-    "RubricTrail 将每项要求与评分标准、待办工作及仍需补充的原文依据连接起来。",
+  welcomeLede: "先核实关键要求。你可以接着安排学习进度，也可以直接对照要求核对草稿。",
+  sampleTitle: "试用一份虚构作业",
+  sampleIntro: "看看作业说明、评分标准和草稿如何对应。打开后，示例会单独保存在此浏览器的作业空间里。",
   sampleLoading: "正在读取示例作业说明…",
   sampleCta: "体验 2 分钟示例",
   workflowAria: "RubricTrail 工作流程",
@@ -306,8 +327,7 @@ export const intakeZhCN = {
   integrityBody: "RubricTrail 帮你规划过程，但绝不会编造来源、数据或作业成品。",
   startEyebrow: "新建项目",
   startTitle: "添加你的作业材料",
-  startBody:
-    "上传文件，或粘贴课程页面中的要求。RubricTrail 只在此浏览器中本地解析内容；不会上传文件，也不会将内容发送给 AI 服务。",
+  startBody: "文件和粘贴的文字只在此浏览器中处理。",
   extractionLimit:
     "目前自动字段识别对英文作业材料支持更好。中文材料可以本地上传或粘贴，但保存前请逐项对照原文核实识别结果。",
   intakeModeAria: "选择添加作业材料的方式",
@@ -357,11 +377,11 @@ export const intakeZhCN = {
   pasteIntro: "从课程页面或文档中复制要求即可，原格式不会影响输入。",
   briefLabel: "作业说明或要求",
   required: "必填",
-  briefPlaceholder: "请尽量包含任务、截止日期、字数和提交规则。",
+  briefPlaceholder: "在这里粘贴老师发布的作业说明…",
   briefHint: "如有，请包含任务、截止日期、字数和提交规则。",
   rubricLabel: "评分标准或评分项",
   optional: "选填",
-  rubricPlaceholder: "粘贴评分项名称及明确公布的百分比；稍后仍可添加评分项。",
+  rubricPlaceholder: "每行一项，例如\n分析 60%\n建议 40%",
   rubricHint:
     "请只粘贴评分标准中明确公布的百分比。RubricTrail 不会猜测缺失权重。",
   charactersCombined: "合计 {current} / {maximum} 个字符",
@@ -379,7 +399,7 @@ export const intakeZhCN = {
   reviewDetails: "检查作业详情",
   localProcessingTitle: "本地处理。",
   localProcessingBody:
-    "RubricTrail 不会把所选文件内容或粘贴文字发送到分析服务。确认后的字段、短摘录、自检笔记和进度可能保存在此浏览器中；完整原文不会保留。",
+    "RubricTrail 在浏览器内解析内容，不上传文件，也不将文字发送给 AI 服务。仅在此浏览器中保存已确认的字段、短摘录、自检笔记和进度，不保留完整作业原文。",
   backupEyebrow: "继续已有项目",
   backupTitle: "已有 RubricTrail 备份？",
   backupBody:
@@ -395,9 +415,19 @@ export const intakeZhCN = {
   summaryStatusPartial: "部分解析已就绪",
   summaryStatusComplete: "本地解析完成",
   summaryEyebrow: "保存前检查",
+  standalone: "直接检查草稿，无需创建计划",
+  requirements: "从作业说明中提取的要求",
+  requirementsHelp: "请对照原文检查遗漏。可以和评分项一起逐项自查。",
+  noCitation: "未指定",
+  noCitationCta: "原文未指定引用格式",
+  incompleteCta: "跳过填表，直接核对",
+  reviewNow: "现在核对草稿",
+  discardEdits: "返回导入页面？这次预览里修改的内容会丢失。",
+  switchToSample: "改为打开示例作业？已粘贴的内容和当前选择的文件会丢失。",
+  saveFailed: "创建失败，已填写的内容还在。请检查浏览器存储状态，或返回作业列表。",
+  saving: "正在创建作业…",
   summaryTitle: "确认作业要求。",
-  summaryIntro:
-    "RubricTrail 只填写了能在原文中找到的内容。请修正缺失或含糊之处；项目将依据你的确认创建，而不是依靠猜测。",
+  summaryIntro: "对照原文确认关键要求。填好表单可保存计划，也可以先直接检查草稿。",
   chineseReviewWarning:
     "目前自动提取主要针对英文材料优化。若原文为中文，请在创建项目前逐项对照原文检查字段和评分项。",
   partialSummaryTitle: "此预览使用了所选 {selected} 个文件中的 {ready} 个。",
@@ -405,9 +435,9 @@ export const intakeZhCN = {
     "下列文件未用于任何已识别字段或原文摘录。创建项目前，请检查所有标记为缺失的内容。",
   reviewFileSelection: "检查文件选择",
   readableSourceOne:
-    "{count} 个可读来源 · 原文共 {words} 个词 · 仅在本地处理此预览；不会保存完整原文",
+    "{count} 个可读来源 · 仅在本地解析，不保存完整原文。",
   readableSourceMany:
-    "{count} 个可读来源 · 原文共 {words} 个词 · 仅在本地处理此预览；不会保存完整原文",
+    "{count} 个可读来源 · 仅在本地解析，不保存完整原文。",
   confirmationItems: "需要你确认的项目",
   detailsEyebrow: "项目详情",
   detailsTitle: "检查规划信息",
@@ -501,6 +531,15 @@ export const intakeZhCN = {
   issueCorrupt: "无法读取该文档。",
   warningTitleMissing: "未在上传文字中找到作业标题。",
   warningTitleInferred: "标题根据第一个标题行推断；请对照作业说明核实。",
+  checkDeadline: "请对照原文确认哪一天是截止日期。有歧义的日期或提交时间需要你选择。",
+  dateOnly: "计划只保存日期。提交的具体时间和时区请以课程原文为准。",
+  chooseDate: "使用 {date}",
+  checkTime: "原文中的截止要求",
+  dateLimit: "此处展示前六条日期信息，请核对完整要求。",
+  rubricLimit: "此处只展示前 50 个评分项，请先核对完整评分标准。",
+  conflictingWeights: "同名评分项的分值或权重不同。请保留正确的一行，或把两项改成不同的名称。",
+  zeroWeight: "发现 0% 权重，请对照原文核实。没有公布权重的项目可留空。",
+  errorDuplicateName: "第 {number} 项与前面的项目同名。请删除重复项，或把两项改成不同的名称。",
   warningDeadlineMissing: "未找到截止日期；依赖计划前请先补充。",
   warningWordsMissing: "未在上传文字中找到字数要求。",
   warningCitationMissing: "未找到引用格式。",
@@ -543,6 +582,33 @@ export const intakeZhCN = {
 export type IntakeMessages = {
   [Key in keyof typeof intakeEn]: string;
 };
+
+const FILE_ISSUE_MESSAGE_KEY: Record<AssignmentFileErrorCode, keyof IntakeMessages> = {
+  UNSUPPORTED_FILE_TYPE: "issueUnsupportedType",
+  INVALID_FILE_NAME: "issueInvalidName",
+  FILE_TOO_LARGE: "issueFileTooLarge",
+  TOO_MANY_FILES: "issueTooManyFiles",
+  TOTAL_FILE_SIZE_TOO_LARGE: "issueTotalSize",
+  EXTRACTED_TEXT_TOO_LARGE: "issueTextTooLarge",
+  EXTRACTED_TEXT_TOO_MANY_LINES: "issueTooManyLines",
+  EXTRACTED_TEXT_TOO_MANY_WORDS: "issueTooManyWords",
+  PDF_TOO_MANY_PAGES: "issuePdfTooLong",
+  TOTAL_PDF_PAGES_TOO_LARGE: "issuePdfsTooLong",
+  EMPTY_FILE: "issueEmpty",
+  INVALID_TEXT_ENCODING: "issueEncoding",
+  INVALID_IMAGE: "issueInvalidImage",
+  IMAGE_DIMENSIONS_TOO_LARGE: "issueImageDimensions",
+  OCR_UNAVAILABLE: "issueOcrUnavailable",
+  OCR_NO_TEXT: "issueOcrNoText",
+  SCANNED_NO_TEXT: "issueScanned",
+  ENCRYPTED_PDF: "issueEncrypted",
+  PARSER_UNAVAILABLE: "issueParser",
+  CORRUPT_DOCUMENT: "issueCorrupt",
+};
+
+export function fileIssueReason(code: AssignmentFileErrorCode, messages: IntakeMessages): string {
+  return messages[FILE_ISSUE_MESSAGE_KEY[code]];
+}
 
 export function formatIntakeMessage(
   template: string,

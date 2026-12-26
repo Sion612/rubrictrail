@@ -6,6 +6,9 @@ All notable changes will be recorded here. Versions follow Semantic Versioning.
 
 ### Fixed
 
+- Report timeouts from the optional self-hosted OpenAI SDK as retryable
+  HTTP 504 responses after the SDK finishes its attempts. Ordinary connection
+  failures retain the existing HTTP 502 response.
 - Mark the fictional sample's Progress step as confirmed only when the plan,
   current draft check and all seven manual confirmations are complete. Undoing
   a check or changing the draft returns the step to in progress.

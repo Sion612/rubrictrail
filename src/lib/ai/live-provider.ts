@@ -154,7 +154,9 @@ function mapOpenAiError(error: unknown): LiveAiError {
   if (status === 401 || status === 403) return new LiveAiError({ code: "UPSTREAM_AUTH_ERROR", message: "OpenAI rejected the server credentials or model access.", status: 502, requestId });
   if (status === 429 && candidate.code === "insufficient_quota") return new LiveAiError({ code: "UPSTREAM_QUOTA_EXHAUSTED", message: "The configured OpenAI project has no available quota.", status: 402, requestId });
   if (status === 429) return new LiveAiError({ code: "UPSTREAM_RATE_LIMITED", message: "OpenAI rate-limited this request. Try again later.", status: 429, retryable: true, requestId });
-  if (status === 408 || candidate.code === "ETIMEDOUT") return new LiveAiError({ code: "UPSTREAM_TIMEOUT", message: "The OpenAI request timed out.", status: 504, retryable: true, requestId });
+  if (error instanceof OpenAI.APIConnectionTimeoutError || status === 408 || candidate.code === "ETIMEDOUT") {
+    return new LiveAiError({ code: "UPSTREAM_TIMEOUT", message: "The OpenAI request timed out.", status: 504, retryable: true, requestId });
+  }
   if (status === 500 || status === 503) return new LiveAiError({ code: "UPSTREAM_UNAVAILABLE", message: "OpenAI is temporarily unavailable.", status: 503, retryable: true, requestId });
   if (status === 400) return new LiveAiError({ code: "UPSTREAM_REQUEST_REJECTED", message: "OpenAI rejected the structured request.", status: 502, requestId });
   return new LiveAiError({ code: "UPSTREAM_ERROR", message: "The Live provider could not complete this analysis.", status: 502, requestId });

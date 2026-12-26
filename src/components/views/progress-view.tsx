@@ -4,7 +4,7 @@ import { useRef } from "react";
 import { AlertTriangle, ArrowRight, CalendarClock, Check, CheckCircle2, CircleDashed, FileWarning, ShieldCheck } from "lucide-react";
 import type { ActionPlan, AssignmentAnalysis, DraftCheckResult } from "@/lib/domain";
 import { daysBetween } from "@/lib/plan";
-import { SAMPLE_READINESS } from "@/lib/readiness";
+import { SAMPLE_READINESS, sampleReadiness } from "@/lib/readiness";
 import { todayIso } from "@/lib/uploaded-project";
 import { useI18n, useLocalizedMessages } from "@/components/locale-provider";
 import {
@@ -37,10 +37,11 @@ export function ProgressView({ analysis, plan, draftResult, readinessChecks, onT
   const readinessTitleRef = useRef<HTMLHeadingElement>(null);
   const completedTasks = plan.tasks.filter((task) => task.completed).length;
   const highPriorityPrompts = draftResult?.feedback.filter((item) => item.severity === "high" && item.kind !== "strength").length ?? 0;
-  const nextTask = plan.tasks.find((task) => !task.completed);
-  const checksComplete = SAMPLE_READINESS.filter(([id]) => readinessChecks.includes(id)).length;
-  const checksRemaining = SAMPLE_READINESS.length - checksComplete;
-  const isReady = !nextTask && checksRemaining === 0 && draftResult !== null;
+  const { nextTask, checksComplete, checksRemaining, isReady } = sampleReadiness(
+    plan,
+    readinessChecks,
+    draftResult !== null,
+  );
   const needsDraftReview = draftResult === null;
   const deadlineDays = daysBetween(todayIso(), analysis.dueAt.slice(0, 10));
   const deadline = deadlineDays < 0

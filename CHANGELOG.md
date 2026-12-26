@@ -6,6 +6,9 @@ All notable changes will be recorded here. Versions follow Semantic Versioning.
 
 ### Fixed
 
+- Mark the fictional sample's Progress step as confirmed only when the plan,
+  current draft check and all seven manual confirmations are complete. Undoing
+  a check or changing the draft returns the step to in progress.
 - Keep the backup menu clear of its trigger on narrow screens. Close the
   backup and community menus when keyboard focus leaves them, and skip
   the hidden file input when tabbing past Restore.

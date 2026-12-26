@@ -1,4 +1,4 @@
-import { bareCriterionName, cleanHeading, flattenedTableCriterion, hasWeightHeader, isWeightCell, parsePointCriterionLine, parseRubricCriterionLine, rubricHeading } from "@/lib/files/rubric-lines";
+import { bareCriterionName, cleanHeading, flattenedTableCriterion, hasWeightHeader, isWeightCell, parsePointCriterionLine, parseRubricCriterionLine, rubricColumns, rubricHeading, tableCriterion } from "@/lib/files/rubric-lines";
 import { structuredLines, type TextLine } from "@/lib/files/structured-lines";
 import { INSTRUCTION, INSTRUCTION_HEADING, instructionLines } from "@/lib/files/requirements";
 import { compactHan, fieldText, normalizeNumbers, withoutBullet } from "@/lib/files/text-matching";
@@ -1497,6 +1497,7 @@ function extractRubric(
   const seen = new Map<string, Set<string | number | null>>();
   let section = false;
   let weightTableEnd = 0;
+  let table: { columns: NonNullable<ReturnType<typeof rubricColumns>>; end: number } | null = null;
   let foundHeading = false;
   let duplicate = false;
   let source: ParsedAssignmentSource | undefined;
@@ -1512,6 +1513,7 @@ function extractRubric(
     if (sources.length && (!source || line.startOffset >= source.endOffset)) {
       source = sources.find((item) => item.startOffset <= line.startOffset && line.startOffset < item.endOffset);
       weightTableEnd = 0;
+      table = null;
       // Never carry a rubric section into a separate case pack or brief.
       section = Boolean(source && (source.id === rubricSourceId ||
         /(?:^|[\s_.-])rubric(?:[\s_.-]|$)|评分标准|评分细则/iu.test(source.fileName)));
@@ -1519,8 +1521,12 @@ function extractRubric(
     }
     if (line.trimmed.length > MAX_EVIDENCE_EXCERPT_CHARACTERS) continue;
     const heading = rubricHeading(line.trimmed);
-    if (RUBRIC_HEADING_PATTERN.test(heading)) {
+    const columns = rubricColumns(heading);
+    if (columns || RUBRIC_HEADING_PATTERN.test(heading)) {
       weightTableEnd = 0;
+      const end = source?.pages.length ? source.pages.find((page) =>
+        line.startOffset >= page.startOffset && line.endOffset <= page.endOffset)?.endOffset ?? 0 : text.length;
+      table = columns ? { columns, end } : null;
       section = true;
       foundHeading = true;
       continue;
@@ -1534,11 +1540,13 @@ function extractRubric(
       continue;
     }
     const value = image ? compactHan(line.trimmed) : line.trimmed;
-    const points = parsePointCriterionLine(value);
-    let parsed = points ?? parseRubricCriterionLine(value);
-    if (!parsed && line.endOffset <= weightTableEnd) parsed = flattenedTableCriterion(value);
+    if (table && (line.endOffset > table.end || !line.raw.includes(table.columns.separator))) table = null;
+    let parsed: Omit<UploadedRubricCriterion, "evidence"> | null = table
+      ? tableCriterion(line.raw, table.columns)
+      : parsePointCriterionLine(value) ?? parseRubricCriterionLine(value);
+    if (!table && !parsed && line.endOffset <= weightTableEnd) parsed = flattenedTableCriterion(value);
     let row = line;
-    if (parsed?.weight == null && !points) {
+    if (!table && parsed?.weight == null && !parsed?.pointLabel) {
       // DOCX extraction can put neighbouring table cells on separate lines.
       // Only pair a short label with an isolated percentage on the same page.
       const next = lines[index + 1]?.trimmed ? lines[index + 1] : lines[index + 2];
@@ -1564,7 +1572,7 @@ function extractRubric(
     if (!parsed) continue;
     const key = parsed.name.toLowerCase();
     // A missing percentage cannot tell 15 marks from 25 marks.
-    const mark = points ? points.pointLabel.toLowerCase().replace(/\s+/gu, "") : parsed.weight;
+    const mark = parsed.pointLabel?.toLowerCase().replace(/\s+/gu, "") ?? parsed.weight;
     const marks = seen.get(key) ?? new Set<string | number | null>();
     if (marks.has(mark)) continue;
     if (marks.size) duplicate = true;

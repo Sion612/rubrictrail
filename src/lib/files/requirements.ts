@@ -5,10 +5,13 @@ import { withoutBullet } from "@/lib/files/text-matching";
 // only. They must never populate the project's official rubric.
 export const INSTRUCTION_HEADING = /^(?:.{0,64}\b(?:must|should)(?:\s+(?:include|contain|cover|address))?|(?:submission |assessment |assignment |report )?requirements?|deliverables?|(?:作业|报告|提交|论文|写作)?要求|任务清单|(?:报告|论文|作业)?(?:应|须|需要|必须)(?:包含|包括)|请完成以下任务)\s*[:：]?\s*$/iu;
 export const INSTRUCTION = /^(?:please\s+)?(?:(?:(?:you|students?|your .{1,32}|the .{1,32})\s+)?(?:must|should|are required to|need to)\s+|(?:include|provide|compare|explain|justify|describe|identify|evaluate|discuss|analyse|analyze|cite|demonstrate|submit|attach|use at least|do not|write|recommend|outline|define|summari[sz]e)\s+|(?:submission|format|file type|deliverable)\s*[:：]|(?:请|必须|应当|不得|禁止|至少|包括|需(?:要)?|提交(?:格式|方式)|列出|分析|说明|描述|比较|讨论|解释|阐明|撰写|附上|引用(?:至少|不少于|三|两|\d)))/iu;
-const METADATA = /^(?:(?:assignment|assessment|title|course|module|deadline|due|submit by|length|word\s*(?:count|limit)|referencing|citation|rubric|criteria|weight|total)\b|(?:submission|submissions)\s+(?:opens?|date|deadline|closes?)|(?:submission\s*[:：]\s*)?\d+[\d.,/-]*\s*(?:words?|\w+\s+\d{4}|年|%|字)|(?:初稿|终稿|提交|作业)?截止|作业(?:名称|题目|标题)|标题|题目|字数|引用(?:格式|规范|要求)|参考文献格式|评分标准|合计|总计)/iu;
+const METADATA = /^(?:(?:assignment|assessment|title|course|module|deadline|due|submit by|length|word\s*(?:count|limit)|referencing|citation|rubric|criteria|weight|total)\b|(?:submissions?|upload)\s+(?:opens?|date|deadline|closes?)|上传(?:截止|时间|日期)|(?:submission\s*[:：]\s*)?\d+[\d.,/-]*\s*(?:words?|\w+\s+\d{4}|年|%|字)|(?:初稿|终稿|提交|作业)?截止|作业(?:名称|题目|标题)|标题|题目|字数|引用(?:格式|规范|要求)|参考文献格式|评分标准|合计|总计)/iu;
 // Word list numbering can be formatting rather than text. These verbs are
 // also common in prose, so only use them under an explicit instruction heading.
-const LIST_ACTION = /^(?:(?:draw|propose|create|construct|design|reflect|show|calculate|present|write|list|map|build|state|select|assess|give|outline|develop|illustrate|make)\b|绘制|画出|绘出|提出|设计|展示|概述|阐述|标注|写出|列举|选择|找出|运用|反思|评估|计算|制定|给出|构建|提供|总结|结合)/iu;
+const LIST_ACTION = /^(?:(?:upload|draw|propose|create|construct|design|reflect|show|calculate|present|write|list|map|build|state|select|assess|give|outline|develop|illustrate|make)\b|上传|绘制|画出|绘出|提出|设计|展示|概述|阐述|标注|写出|列举|选择|找出|运用|反思|评估|计算|制定|给出|构建|提供|总结|结合)/iu;
+// Part labels often contain a colon, so they are not bare criterion names.
+// Require an explicit list heading and a labelled item with actual content.
+const LIST_PART = /^(?:(?:part|task|deliverable)\s+(?:[a-z]|\d{1,2})|第\s*[一二三四五六七八九十\d０-９]{1,2}\s*部分|(?:任务|交付物)\s*[一二三四五六七八九十\d０-９]{1,2})\s*[:：]\s*\S/iu;
 const OBSERVATIONS = /^(?:case (?:pack|data|facts)|observations?|staff observations|background|案例数据|案例背景|观察记录)\s*[:：]?$/iu;
 // A rubric can end without a new heading. Only unambiguous directions can
 // follow it implicitly, never arbitrary labels, descriptors or percentages.
@@ -78,7 +81,7 @@ export function instructionLines<T extends SourceLine>(
       const parsed = parseRubricCriterionLine(value);
       if (section === "body" && parsed?.weight != null) {
         candidates.push({ line, ...parsed });
-      } else if ((inList && (listed || LIST_ACTION.test(name) || bareCriterionName(name) ||
+      } else if ((inList && (listed || LIST_ACTION.test(name) || LIST_PART.test(name) || bareCriterionName(name) ||
                   file[index - 1]?.endOffset === line.startOffset)) ||
                  (section === "body" && INSTRUCTION.test(name)) ||
                  (section === "afterRubric" && parsed?.weight == null && SUBMISSION_DIRECTION.test(name))) {

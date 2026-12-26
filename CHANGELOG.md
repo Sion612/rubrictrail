@@ -4,6 +4,14 @@ All notable changes will be recorded here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- Distinguish labelled opening dates and extension request deadlines from
+  the submission deadline in English and Chinese. Keep conflicting dates
+  available for review.
+- Keep section budgets out of the overall word count. When a brief lists
+  several sections, check for a separate assignment total.
+
 ## [0.9.1] - 2026-12-26
 
 ### Changed

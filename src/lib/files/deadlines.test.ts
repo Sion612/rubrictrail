@@ -14,6 +14,8 @@ describe("submission date roles", () => {
     "Submission: 1 June 2027 (opens at 9am)",
     "Submission: 1 June 2027 9am (opens)",
     "Deadline to request an extension: 1 June 2027",
+    "The deadline for requesting an extension is 1 June 2027",
+    "Deadline for applying for an extension: 1 June 2027",
     "Extension request deadline: 1 June 2027",
     "Requests for an extension due 1 June 2027",
     "申请延期截止时间：2027年6月1日",

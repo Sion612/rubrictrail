@@ -307,6 +307,25 @@ test("sample users can hand off directly to their own files", async ({ page }) =
     .toBeFocused();
 });
 
+test("intake separates a closing date and total length from opening and section limits", async ({ page }, testInfo) => {
+  await useNarrowMobileViewport(page, testInfo);
+  await page.getByTestId("file-input").setInputFiles({
+    name: "fictional-window.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from([
+      "Assignment title: Fictional exhibition proposal",
+      "Submission: 1 June 2027 9am (opens), 18 June 2027 5pm (closes)",
+      "Abstract word limit: 200 words",
+      "Overall word limit: 2,000 words",
+      "Evidence 60%",
+      "Structure 40%",
+    ].join("\n")),
+  });
+  await expect(page.getByTestId("confirm-deadline")).toHaveValue("2027-06-18");
+  await expect(page.getByTestId("confirm-word-count")).toHaveValue("2000");
+  await expectNoHorizontalOverflow(page);
+});
+
 test("real upload can create and persist a source-linked local project", async ({ page }) => {
   await page.getByTestId("file-input").setInputFiles({
     name: "strategy-brief.txt",

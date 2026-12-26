@@ -81,7 +81,7 @@ const DEADLINE_LABEL = new RegExp(
 const OPENING_LABEL = /\b(?:opens?|opened|available|from|release[ds]?|feedback|published)\b|开放|发布|开始|反馈/iu;
 const SINGLE_LABEL = /^(?:(?:final|assignment|submission|assessment)\s+)?(?:deadline|due(?: date)?|submit by|submission date|(?:提交|作业)?截止(?:日期|时间)?)\s*[:：]?\s*$/iu;
 const OTHER_DEADLINE = /(?:\b(?:feedback,?|data collection|registration|enrolment|(?:marks?|results?|grades?)\s+(?:are\s+)?(?:due|released|submission)|(?:deadline for |apply for )extensions?)\b,?|反馈|成绩|(?:数据|统计|调查|报名|注册)(?=.{0,6}截止))(?:[^.,;，。；]{0,42})$/iu;
-const NON_SUBMISSION_LABEL = /(?:\b(?:opening submission date|deadline to request (?:an )?extension|extension (?:requests?|applications?)|(?:requests?|applications?) for (?:an? )?extensions?)\b|(?:开放|开始)提交日期|申请延期|延期申请)[^.,;，。；]{0,42}$/iu;
+const NON_SUBMISSION_LABEL = /(?:\b(?:opening submission date|deadline (?:to request|for (?:requesting|applying for)) (?:an )?extensions?|extension (?:requests?|applications?)|(?:requests?|applications?) for (?:an? )?extensions?)\b|(?:开放|开始)提交日期|申请延期|延期申请)[^.,;，。；]{0,42}$/iu;
 const RANGE = /(?:^|[\s,，;；])(?:or|and|to|until|extended to|moved to|changed to|revised to|[–—/-])$|[,，、]$|(?:延期|推迟|改|调整|延长)?(?:或|至|到|为)$|(?:^|[;；,，]\s*)(?:final|draft|初稿|终稿)\s*[:：]?$/iu;
 const DATE_TIME_PREFIX = /^\s*(?:[（(](?:周|星期)[一二三四五六日天][）)]\s*)?(?:(?:上午|下午|晚上|中午|早上|凌晨)?\s*\d{1,2}(?:[:：]\d{2}|点(?:半|\d{1,2}分)?)\s*)?/u;
 const BEFORE_SUBMISSION = /^之?前(?:完成)?(?:提交|上交)/u;

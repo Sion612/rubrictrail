@@ -165,6 +165,28 @@ test("confirmation and independent check respect a caret placed immediately in e
   await expectTransient(page, "My first words", "My report title");
 });
 
+test("cancelling removal protects an unchecked correction after switching languages", async ({ page }) => {
+  await button(page, "Start check").click();
+  await page.locator("#review-source").fill("Rubric\nAnalysis 60%\nWriting 40%");
+  await button(page, "Review requirements").click();
+  await button(page, "Edit item").click();
+  await page.getByRole("textbox", { name: "Requirement text" }).fill("Process analysis");
+  await button(page, "Apply correction").click();
+  await expect(page.locator("#requirement-0")).toBeFocused();
+  await workspaceLanguageSwitcher(page).selectOption("zh-CN");
+  const remove = button(page, "从本次清单中移除「Process analysis」");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await remove.click();
+  await expect(page.locator("#requirement-0")).toContainText("Process analysis");
+  await expect(page.locator("#passage-0")).toContainText("Analysis 60%");
+  page.once("dialog", (dialog) => dialog.accept());
+  await remove.click();
+  await expect(page.getByRole("checkbox")).toHaveCount(1);
+  await expect(page.locator("#requirement-1")).toBeFocused();
+  await expectTransient(page, "Process analysis");
+  await expectNoHorizontalOverflow(page);
+});
+
 test("a local correction keeps the original, notes and points and only reopens the edited item", async ({ page }) => {
   await openUploadAssignment(page);
   await page.getByTestId("file-input").setInputFiles(

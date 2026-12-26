@@ -294,7 +294,8 @@ export function ReviewList({
                   className={styles.remove}
                   type="button"
                   onClick={() => {
-                    if ((notes[item.id] || checked[item.id]) && !window.confirm(m.removeConfirm)) return;
+                    const customText = item.evidence === null || item.name !== item.originalName;
+                    if ((customText || notes[item.id] || checked[item.id]) && !window.confirm(m.removeConfirm)) return;
                     markDirty();
                     const nextNotes = { ...notes };
                     const nextChecked = { ...checked };

@@ -71,18 +71,26 @@ describe("independent draft review", () => {
     fill("Add a missing requirement", "Compare alternatives");
     fireEvent.click(button("Add requirement"));
     expect(screen.getByText("1 of 3 checked")).toBeVisible();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     fireEvent.click(button("Remove Compare alternatives from this checklist"));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(screen.getByText("1 of 3 checked")).toBeVisible();
+    confirm.mockReturnValueOnce(true);
+    fireEvent.click(button("Remove Compare alternatives from this checklist"));
+    expect(screen.getByText("1 of 2 checked")).toBeVisible();
     fireEvent.click(button("Show all"));
     expect(screen.getByRole("checkbox", { name: "I reviewed Writing" })).toBeChecked();
   });
 
   it("warns about duplicate marks until resolved and never jumps to the current open row", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<StandaloneCheckView />);
     fill("Brief or rubric", "Rubric\nAnalysis 15 marks\nAnalysis 25 marks");
     fireEvent.click(button("Review requirements"));
     expect(screen.getByText(/items have the same name/)).toBeVisible();
     expect(button(/^Analysis \(15 marks\)/)).toBeVisible();
     fireEvent.click(button("Remove Analysis from this checklist"));
+    expect(confirm).not.toHaveBeenCalled();
     expect(screen.queryByText(/items have the same name/)).not.toBeInTheDocument();
     expect(button(/^Analysis \(25 marks\)/)).toHaveAttribute("aria-expanded", "true");
     expect(screen.queryByRole("button", { name: "Next unchecked item" })).not.toBeInTheDocument();

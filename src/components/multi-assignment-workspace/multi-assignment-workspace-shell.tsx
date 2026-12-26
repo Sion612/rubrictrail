@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 
-import { Route } from "lucide-react";
+import { ExternalLink, Route } from "lucide-react";
 import { StandaloneCheck } from "@/components/standalone-check";
 import { reviewEn, reviewZhCN } from "@/components/standalone-check/messages";
 import { useLocalizedMessages } from "@/components/locale-provider";
@@ -27,6 +27,8 @@ import styles from "./multi-assignment-workspace-shell.module.css";
 
 const shellEn = {
   navigation: "Workspace navigation",
+  feedback: "Give feedback on GitHub",
+  feedbackHint: "Three questions. A GitHub account is required. Posts are public. Leave out coursework and personal details.",
   allAssignments: "All assignments",
   newAssignment: "New assignment",
   leaveIntake: "Leave this assignment? Pasted text, unsaved edits and draft notes will be lost.",
@@ -38,6 +40,8 @@ const shellEn = {
 
 const shellZhCN = {
   navigation: "作业空间导航",
+  feedback: "在 GitHub 上反馈",
+  feedbackHint: "用三道选择题分享首次体验。需要 GitHub 账号，提交后会公开。请勿提供作业内容或个人信息。",
   allAssignments: "全部作业",
   newAssignment: "新建作业",
   leaveIntake: "离开这份作业？已粘贴的内容、尚未保存的修改和检查笔记都会丢失。",
@@ -270,6 +274,19 @@ export function MultiAssignmentWorkspaceShell({
           onStartCheck={setCheckingDraft}
         />
       )}
+      {!selectedProject && !creationMethod ? (
+        <footer className={styles.feedback}>
+          <a
+            href="https://github.com/Sion612/rubrictrail/issues/new?template=first_use.yml"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-describedby="first-use-privacy"
+          >
+            {messages.feedback} <ExternalLink aria-hidden="true" />
+          </a>
+          <span id="first-use-privacy">{messages.feedbackHint}</span>
+        </footer>
+      ) : null}
     </div>
   );
 }

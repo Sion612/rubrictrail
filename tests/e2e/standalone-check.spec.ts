@@ -63,6 +63,42 @@ test("the empty dashboard opens a fictional draft directly without deciding or s
   await expect(page.locator("#review-source")).toHaveValue("");
 });
 
+test("first-use feedback opens a blank public form only on request", async ({ page, context }) => {
+  const form = "https://github.com/Sion612/rubrictrail/issues/new?template=first_use.yml";
+  const visits: string[] = [];
+  // Intercept the new tab's first request before it can reach GitHub.
+  await context.route("https://github.com/**", async (route) => {
+    const request = route.request();
+    visits.push(request.url());
+    expect(request.method()).toBe("GET");
+    expect(request.headers().referer).toBeUndefined();
+    await route.fulfill({ contentType: "text/plain", body: "Feedback form" });
+  });
+  await page.reload();
+  const feedback = page.getByRole("link", { name: "Give feedback on GitHub" });
+  await expect(feedback).toHaveAttribute("href", form);
+  await expect(feedback).toHaveAccessibleDescription(/GitHub account.*public.*coursework/i);
+  await expectNoHorizontalOverflow(page);
+
+  await button(page, "Start check").click();
+  const marker = "Fictional private draft 593";
+  await draft(page).fill(marker);
+  await workspaceLanguageSwitcher(page).selectOption("zh-CN");
+  const localized = page.getByRole("link", { name: "在 GitHub 上反馈" });
+  await expect(localized).toHaveAccessibleDescription(/GitHub 账号.*公开.*作业/u);
+  await expect(localized).toHaveAttribute("rel", "noopener noreferrer");
+  await expectNoHorizontalOverflow(page);
+  expect(visits).toEqual([]);
+  const opened = context.waitForEvent("page");
+  await localized.press("Enter");
+  const formPage = await opened;
+  await expect(formPage).toHaveURL(form);
+  expect(visits).toEqual([form]);
+  await formPage.close();
+  await expect(draft(page)).toHaveValue(marker);
+  await expectTransient(page, marker);
+});
+
 test("a rubric followed by submission instructions retains all four checks in the export", async ({ page }) => {
   await button(page, "Start check").click();
   await page.locator("#review-source").fill(

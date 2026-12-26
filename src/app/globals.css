@@ -1,16 +1,20 @@
+@import "./intake.css";
+
 :root {
-  --canvas: #f4f6f1;
+  --canvas: #f3f7fd;
+  --background: var(--canvas);
   --surface: #ffffff;
-  --surface-alt: #eaeFE8;
-  --ink: #14231f;
-  --muted: #53625d;
-  --quiet: #5f6d67;
-  --line: #cfd8d3;
-  --line-soft: #dfe5e1;
-  --teal: #0b6b5b;
-  --teal-dark: #074c42;
-  --teal-pale: #ddeeE8;
-  --amber: #a85d14;
+  --surface-alt: #eef3fb;
+  --ink: #101e40;
+  --muted: #41516d;
+  --quiet: #566781;
+  --line: #d1dbee;
+  --line-soft: #e3e9f4;
+  --line-strong: #b2c1dc;
+  --teal: #2654db;
+  --teal-dark: #153891;
+  --teal-pale: #eaf0ff;
+  --amber: #8b4c10;
   --amber-pale: #fff1de;
   --red: #a23b3b;
   --red-pale: #fce9e7;
@@ -19,7 +23,7 @@
   --focus: #176bff;
   --shadow: 0 24px 70px rgba(20, 35, 31, 0.18);
   --font-ui: "Segoe UI Variable", "Aptos", "Segoe UI", Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-display: "Iowan Old Style", "Palatino Linotype", Georgia, ui-serif, serif;
+  --font-display: var(--font-ui);
 }
 
 * { box-sizing: border-box; }
@@ -33,7 +37,7 @@ body {
   background: var(--canvas);
   color: var(--ink);
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.55;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -1165,14 +1169,42 @@ input:not([type="checkbox"]):not([type="radio"]):hover, select:hover, textarea:h
   .header-actions .mode-indicator { padding-inline: 8px; font-size: 0.68rem; }
   .header-actions .mode-indicator > span { margin: 0; }
   .workflow-rail { display: none; }
-  .mobile-workflow { position: sticky; z-index: 25; top: 64px; display: flex; gap: 5px; overflow-x: auto; padding: 8px 12px 10px; border-bottom: 1px solid var(--line); background: rgba(234,239,232,0.96); scrollbar-width: thin; scroll-snap-type: x proximity; }
-  .mobile-workflow::-webkit-scrollbar { display: block; height: 4px; }
-  .mobile-workflow button { min-height: 52px; display: grid; grid-template-columns: 22px auto; grid-template-rows: auto auto; flex: 0 0 auto; gap: 0 7px; align-items: center; padding: 6px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 0.72rem; font-weight: 680; scroll-snap-align: center; }
+  .mobile-workflow {
+    position: sticky;
+    z-index: 25;
+    top: 64px;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    padding: 6px 4px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-alt);
+  }
+  .mobile-workflow button {
+    min-width: 0;
+    min-height: 52px;
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 1px 5px;
+    align-items: center;
+    padding: 6px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.78rem;
+    font-weight: 680;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
   .mobile-workflow button span { width: 20px; height: 20px; display: grid; place-items: center; border: 1px solid #aab8b1; border-radius: 50%; font-size: 0.62rem; }
   .mobile-workflow button span { grid-row: 1 / -1; }
   .mobile-workflow button b { align-self: end; text-align: left; }
   .mobile-workflow button small { align-self: start; color: var(--quiet); font-size: 0.65rem; text-align: left; }
-  .mobile-workflow button.is-active { background: white; color: var(--ink); }
+  .mobile-workflow button.is-active { background: white; color: var(--teal-dark); box-shadow: inset 0 -3px var(--teal); }
+  .mobile-workflow button.state-needs_review span { border-color: var(--amber); color: var(--amber); }
+  .mobile-workflow button.state-complete span { border-color: var(--teal); color: var(--teal); }
+  .mobile-workflow button span svg { width: 14px; height: 14px; }
   .mobile-workflow button.is-active span { border-color: var(--teal); background: var(--teal); color: white; }
   .mobile-tracker-strip { display: block; padding: 8px 12px 0; background: var(--surface-alt); }
   .mobile-tracker-strip button { width: 100%; min-height: 52px; display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px; background: white; color: var(--ink); text-align: left; cursor: pointer; }
@@ -1215,7 +1247,7 @@ input:not([type="checkbox"]):not([type="radio"]):hover, select:hover, textarea:h
   .welcome-header .header-actions { display: contents; }
   .welcome-header .mode-indicator { order: 3; width: 100%; justify-content: center; }
   .language-switcher--compact > svg { display: none; }
-  .language-switcher--compact select { width: 96px; min-height: 44px; max-width: 96px; }
+  .language-switcher--compact select { width: 7rem; min-height: 44px; max-width: 7rem; }
   .welcome-footer { justify-content: center; }
   .welcome-footer > span { display: none; }
   .welcome-footer .community-links { width: 100%; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
@@ -1384,11 +1416,54 @@ input:not([type="checkbox"]):not([type="radio"]):hover, select:hover, textarea:h
   .header-actions .icon-button { width: 44px; height: 44px; }
 }
 
+.project-embedded .app-header {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1rem;
+  padding-inline: clamp(0.8rem, 2vw, 2rem);
+}
+.project-embedded .project-identity { padding-left: 0; border: 0; }
+.project-embedded .project-identity :is(h1, strong) {
+  max-width: 100%;
+  margin: 0;
+  font-size: clamp(1.08rem, 2.2vw, 1.47rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 750;
+}
+.project-embedded .header-actions .icon-button { width: 44px; height: 44px; }
+.project-embedded .workspace-context-line { margin-bottom: 1.2rem; }
+@media (max-width: 640px) {
+  .mobile-workflow button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 5px 1px 7px;
+    gap: 3px;
+    font-size: clamp(0.71rem, 3.35vw, 0.84rem);
+  }
+  .mobile-workflow button b { align-self: center; text-align: center; }
+  .mobile-workflow button small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .project-embedded .app-header { gap: 0.4rem; }
+  .project-embedded .app-header .due-label { display: none; }
+  .workspace-community-menu { width: auto; }
+  .workspace-community-popover { width: min(330px, calc(100vw - 40px)); }
+  .project-backup-popover { max-height: calc(100dvh - 84px); overflow: auto; }
+}
+
 @media (max-width: 360px) {
   .welcome-header .brand-lockup > span:last-child { display: none; }
-  .app-header .project-identity { display: none; }
-  .app-header { grid-template-columns: auto 1fr; }
-  .app-header .header-actions { justify-self: end; }
+  .app-shell:not(.project-embedded) .app-header .project-identity { display: none; }
+  .app-header { grid-template-columns: auto 1fr; padding-inline: 4px; }
+  .app-header .header-actions { justify-self: end; gap: 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

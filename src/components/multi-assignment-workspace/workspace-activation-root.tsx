@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { SlidersHorizontal } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { LanguageSwitcher } from "@/components/language-switcher";
@@ -51,6 +52,8 @@ type WorkspaceOpenFailure =
   | "id-unavailable-or-collided"
   | "commit-incomplete"
   | "unavailable";
+
+type FlushOutcome = "saved" | "blocked" | "failed";
 
 export interface ReadyWorkspace {
   controller: WorkspaceRuntimeController;
@@ -123,8 +126,20 @@ export function WorkspaceActivationRoot() {
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [creationMethod, setCreationMethod] = useState<NewAssignmentMethod | null>(null);
   const [pendingProjectIds, setPendingProjectIds] = useState<readonly string[]>([]);
-  const [notice, setNotice] = useState<string | null>(null);
+  // Identify the temporary autosave warning independently of its translation.
+  const [noticeState, setNotice] = useState<string | { key: "saveFailed" } | null>(null);
+  const notice = typeof noticeState === "string" ? noticeState : noticeState && messages[noticeState.key];
   const [managementOpen, setManagementOpen] = useState(false);
+  const managementRef = useRef<HTMLDivElement>(null);
+  const managementButtonRef = useRef<HTMLButtonElement>(null);
+
+  function openManagement() {
+    setManagementOpen(true);
+    requestAnimationFrame(() => {
+      managementRef.current?.focus({ preventScroll: true });
+      managementRef.current?.scrollIntoView?.({ block: "start" });
+    });
+  }
   const [legacyDriftDetected, setLegacyDriftDetected] = useState(false);
   const [authorityEpoch, setAuthorityEpoch] = useState(0);
   const [runtimeContext, setRuntimeContext] = useState<{
@@ -134,6 +149,11 @@ export function WorkspaceActivationRoot() {
   const storageRef = useRef<WorkspaceStorageAdapter | null>(null);
   const locksRef = useRef<WorkspaceExclusiveLockRunner | null>(null);
   const readyRef = useRef<ReadyWorkspace | null>(null);
+  const activeSaveRef = useRef<{
+    controller: WorkspaceRuntimeController;
+    projectId: string;
+    operation: Promise<FlushOutcome>;
+  } | null>(null);
   const selectedProjectIdRef = useRef<string | null>(null);
   const legacyDriftRef = useRef(false);
   const openRequestGenerationRef = useRef(0);
@@ -287,19 +307,46 @@ export function WorkspaceActivationRoot() {
     return () => window.removeEventListener("storage", handleStorage);
   }, [messages.legacyConflict, messages.saveBlocked, openWorkspace]);
 
-  const flushProject = useCallback(async (projectId: string) => {
-    const current = readyRef.current;
-    if (!current) return "failed" as const;
-    const result = await current.controller.flushProject(projectId);
-    setPendingProjectIds(current.controller.pendingProjectIds());
-    if (result.ok) {
-      applyReady({ ...current, snapshot: current.controller.authoritySnapshot() });
-      return "saved" as const;
+  const flushProject = useCallback(async (projectId: string): Promise<FlushOutcome> => {
+    const controller = readyRef.current?.controller;
+    if (!controller) return "failed";
+    // Navigation and the editor's debounced autosave share the same write.
+    // Do not treat an in-flight write as a failure or leave on an older edit.
+    const active = activeSaveRef.current;
+    if (active?.controller === controller) {
+      return active.projectId === projectId ? active.operation : "blocked";
     }
-    if (result.reason === "no-pending-save") return "saved" as const;
-    setNotice(messages.saveFailed);
-    return result.reason === "save-in-flight" ? "blocked" as const : "failed" as const;
-  }, [applyReady, messages.saveFailed]);
+    const drain = async (): Promise<FlushOutcome> => {
+      while (controller.pendingProjectIds().includes(projectId)) {
+        const result = await controller.flushProject(projectId);
+        const current = readyRef.current;
+        if (current?.controller !== controller) return "blocked";
+        if (result.ok) {
+          applyReady({ ...current, snapshot: controller.authoritySnapshot() });
+          setNotice((latest) => typeof latest !== "string" && latest?.key === "saveFailed" ? null : latest);
+          continue;
+        }
+        // The same tab queued another edit before the write began. Only
+        // this case is retried. Conflicts, lock failures and storage errors
+        // must keep the editor open with its unsaved change.
+        if (result.reason === "intent-stale" && controller.pendingProjectIds().includes(projectId)) {
+          continue;
+        }
+        if (result.reason === "no-pending-save") return "saved";
+        setPendingProjectIds(controller.pendingProjectIds());
+        setNotice({ key: "saveFailed" });
+        return result.reason === "save-in-flight" ? "blocked" : "failed";
+      }
+      return "saved";
+    };
+    const operation = drain();
+    activeSaveRef.current = { controller, projectId, operation };
+    try {
+      return await operation;
+    } finally {
+      if (activeSaveRef.current?.operation === operation) activeSaveRef.current = null;
+    }
+  }, [applyReady]);
 
   const queueProjectChange = useCallback((projectId: string, next: PersistedProjectState) => {
     const current = readyRef.current;
@@ -346,6 +393,7 @@ export function WorkspaceActivationRoot() {
       if (flushed !== "saved") return;
     }
     updateSelectedProject(null);
+    setManagementOpen(false);
     setCreationMethod(method);
     setNotice(null);
   }, [flushProject, updateSelectedProject]);
@@ -518,7 +566,6 @@ export function WorkspaceActivationRoot() {
           <strong>{messages.degradedTitle}.</strong> {messages.degradedDescription}
         </p>
       ) : null}
-      {notice ? <p className={styles.warning} role="status">{notice}</p> : null}
       {runtimeContext && legacyDriftDetected ? (
         <DeferredWorkspaceOperations
           mode="legacy-active"
@@ -535,7 +582,50 @@ export function WorkspaceActivationRoot() {
         />
       ) : null}
       <MultiAssignmentWorkspaceShell
+        projectHasHeading
         projects={dashboardProjects}
+        workspaceNotice={notice ? <p className={styles.warning} role="status">{notice}</p> : null}
+        managementButton={runtimeContext && !legacyDriftDetected ? (
+          <button
+            type="button"
+            ref={managementButtonRef}
+            className={styles.utility}
+            aria-label={managementOpen ? messages.closeManagement : messages.manageWorkspace}
+            title={managementOpen ? messages.closeManagement : messages.manageWorkspace}
+            aria-expanded={managementOpen}
+            aria-controls={managementOpen ? "workspace-management" : undefined}
+            onClick={() => managementOpen ? setManagementOpen(false) : openManagement()}
+          >
+            <SlidersHorizontal aria-hidden="true" />
+            <span>{managementOpen ? messages.closeManagement : messages.manageWorkspace}</span>
+          </button>
+        ) : null}
+        managementPanel={managementOpen && runtimeContext && !legacyDriftDetected ? (
+          <div
+            id="workspace-management"
+            ref={managementRef}
+            tabIndex={-1}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || event.defaultPrevented) return;
+              setManagementOpen(false);
+              managementButtonRef.current?.focus();
+            }}
+          >
+              <DeferredWorkspaceOperations
+                mode="management"
+                storage={runtimeContext.storage}
+                locks={runtimeContext.locks}
+                ready={ready}
+                selectedProjectId={selectedProjectId}
+                onApplyReady={applyReady}
+                onAuthorityProjectReplaced={markAuthorityProjectReplaced}
+                onSelectedProjectChange={updateSelectedProject}
+                onLegacyResolved={clearLegacyDrift}
+                onNotice={setNotice}
+                onReopen={openWorkspace}
+              />
+          </div>
+        ) : null}
         currentDate={currentDate}
         selectedProjectId={selectedProjectId}
         creationMethod={creationMethod}
@@ -556,48 +646,26 @@ export function WorkspaceActivationRoot() {
                 onProjectChange: (next) => queueProjectChange(project.projectId, next),
                 onFlush: () => flushProject(project.projectId),
                 onReplaceProject: (next) => runSelectedLifecycle("replace-selected", next),
-                onRequestManagement: () => setManagementOpen(true),
+                onRequestManagement: openManagement,
                 onStartOwnProject: () => void startNewAssignment("upload"),
               }}
             />
           );
         }}
-        renderNewAssignment={(method) => (
+        renderNewAssignment={(method, onUnsavedChange) => (
           <AssignmentApp
             key={`new:${method}`}
             workspaceSession={{
               mode: "new",
               initialIntakeMode: intakeMode,
               initialRestoreMode: method === "restore",
+              initialSampleMode: method === "sample",
+              onUnsavedChange,
               onCreateProject: createProject,
             }}
           />
         )}
       />
-      <div className={styles.utility}>
-        <button
-          type="button"
-          aria-expanded={managementOpen}
-          onClick={() => setManagementOpen((current) => !current)}
-        >
-          {managementOpen ? messages.closeManagement : messages.manageWorkspace}
-        </button>
-      </div>
-      {managementOpen && runtimeContext && !legacyDriftDetected ? (
-        <DeferredWorkspaceOperations
-          mode="management"
-          storage={runtimeContext.storage}
-          locks={runtimeContext.locks}
-          ready={ready}
-          selectedProjectId={selectedProjectId}
-          onApplyReady={applyReady}
-          onAuthorityProjectReplaced={markAuthorityProjectReplaced}
-          onSelectedProjectChange={updateSelectedProject}
-          onLegacyResolved={clearLegacyDrift}
-          onNotice={setNotice}
-          onReopen={openWorkspace}
-        />
-      ) : null}
     </main>
   );
 }

@@ -502,6 +502,8 @@ export interface NewWorkspaceSession {
   initialIntakeMode: AssignmentIntakeMode;
   /** Opens the backup picker as the initial creation action when requested. */
   initialRestoreMode?: boolean;
+  initialSampleMode?: boolean;
+  onUnsavedChange?: (dirty: boolean) => void;
   /** Creates a new assignment after the workspace lifecycle layer commits it. */
   onCreateProject: (
     next: PersistedProjectState,
@@ -1009,13 +1011,12 @@ export function RubricTrailApp({ workspaceSession }: RubricTrailAppProps) {
   useEffect(() => {
     if (!hydrated || project.projectKind === "none" || uploadResult) return;
     const frame = window.requestAnimationFrame(() => {
-      if (window.matchMedia("(max-width: 820px)").matches) {
-        document
-          .querySelector<HTMLButtonElement>('.mobile-workflow button[aria-current="step"]')
-          ?.scrollIntoView({ block: "nearest", inline: "center" });
-      }
+      const main = document.getElementById("workspace-main");
+      // A returning view can mount before this frame. Do not take the caret
+      // back from a student who has already moved into the new content.
+      if (main && main !== document.activeElement && main.contains(document.activeElement)) return;
       window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-      document.getElementById("workspace-main")?.focus({ preventScroll: true });
+      main?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [hydrated, project.projectKind, project.view, uploadResult]);
@@ -1043,17 +1044,26 @@ export function RubricTrailApp({ workspaceSession }: RubricTrailAppProps) {
   useEffect(() => {
     if (
       !hydrated ||
-      !controlledNew?.initialRestoreMode ||
+      !(controlledNew?.initialRestoreMode || controlledNew?.initialSampleMode) ||
       project.projectKind !== "none" ||
       uploadResult
     ) return;
     const frame = window.requestAnimationFrame(() => {
-      document
-        .querySelector<HTMLInputElement>('[data-testid="backup-file-input"]')
-        ?.focus({ preventScroll: true });
+      const action = document.querySelector<HTMLElement>(
+        controlledNew.initialRestoreMode ? '[data-testid="backup-file-input"]' : '[data-testid="try-sample"]',
+      );
+      action?.focus({ preventScroll: true });
+      action?.closest(".intake-shortcut")?.scrollIntoView?.({ block: "nearest" });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [controlledNew?.initialRestoreMode, hydrated, project.projectKind, uploadResult]);
+  }, [controlledNew?.initialRestoreMode, controlledNew?.initialSampleMode, hydrated, project.projectKind, uploadResult]);
+
+  const onUnsavedChange = controlledNew?.onUnsavedChange;
+  const hasPastedInput = Boolean(pastedBrief || pastedRubric);
+  useEffect(() => {
+    if (!uploadResult) onUnsavedChange?.(hasPastedInput);
+    return () => onUnsavedChange?.(false);
+  }, [hasPastedInput, onUnsavedChange, uploadResult]);
 
   const showNotice = useCallback((nextNotice: AppNoticeState) => {
     setNotice(nextNotice);
@@ -1169,7 +1179,7 @@ export function RubricTrailApp({ workspaceSession }: RubricTrailAppProps) {
 
   async function loadSample() {
     if (backupImportActive.current) return;
-    const operationId = ++intakeRunId.current;
+    intakeRunId.current += 1;
     draftCheckRunId.current += 1;
     draftCheckActive.current = false;
     setUploadResult(null);
@@ -1177,12 +1187,8 @@ export function RubricTrailApp({ workspaceSession }: RubricTrailAppProps) {
     setUploadError(null);
     setImageOcrProgress(null);
     setPastedTextError(null);
-    setPastedBrief("");
-    setPastedRubric("");
     setBackupError(null);
     setIsLoadingSample(true);
-    await wait(450);
-    if (operationId !== intakeRunId.current) return;
     const nextProject: PersistedProjectState = {
       ...createDefaultProjectState(),
       projectKind: "sample",
@@ -1197,6 +1203,8 @@ export function RubricTrailApp({ workspaceSession }: RubricTrailAppProps) {
         return;
       }
     }
+    setPastedBrief("");
+    setPastedRubric("");
     updateProject(nextProject);
     setIsLoadingSample(false);
     showNotice({ tone: "success", message: appText("notice.sampleLoaded") });
@@ -1229,7 +1237,9 @@ export function RubricTrailApp({ workspaceSession }: RubricTrailAppProps) {
           };
       if (operationId !== intakeRunId.current) return;
       const { parsed, skippedFiles } = recovered;
-      const summary = buildUploadedAssignmentSummary(parsed);
+      const summary = buildUploadedAssignmentSummary(parsed, {
+        rubricSourceId: intakeMethod === "paste" ? parsed.sources[1]?.id : undefined,
+      });
       const nextResult: UploadFlowResult = {
         intakeMethod,
         fileNames: parsed.sources.map((source) => source.fileName),
@@ -1285,14 +1295,11 @@ export function RubricTrailApp({ workspaceSession }: RubricTrailAppProps) {
       draftText: "",
     };
     if (controlledNew) {
-      void Promise.resolve(controlledNew.onCreateProject(nextProject, "intake"))
+      return Promise.resolve(controlledNew.onCreateProject(nextProject, "intake"))
         .then((created) => {
           if (created !== false) updateProject(nextProject);
-        })
-        .catch(() => {
-          setBackupError(appTextRef.current("backup.storage"));
+          return created !== false;
         });
-      return;
     }
     updateProject(nextProject);
     setUploadResult(null);
@@ -2185,6 +2192,9 @@ export function RubricTrailApp({ workspaceSession }: RubricTrailAppProps) {
       <>
         {intakeStorageConflictNotice}
         <UploadSummaryView
+          embedded={!!workspaceSession}
+          onUnsavedChange={onUnsavedChange}
+          hasPastedInput={hasPastedInput}
           result={uploadResult}
           onBack={() => {
             focusWelcomeIntake.current = uploadResult.skippedFiles.length > 0
@@ -2206,6 +2216,8 @@ export function RubricTrailApp({ workspaceSession }: RubricTrailAppProps) {
       <>
         {intakeStorageConflictNotice}
         <WelcomeScreen
+          embedded={!!workspaceSession}
+          initialAction={controlledNew?.initialSampleMode ? "sample" : controlledNew?.initialRestoreMode ? "restore" : undefined}
           onTrySample={loadSample}
           onFiles={handleFiles}
           onPastedText={handlePastedText}
@@ -2363,6 +2375,7 @@ export function RubricTrailApp({ workspaceSession }: RubricTrailAppProps) {
   return (
     <>
       <WorkspaceShell
+        embedded={!!workspaceSession}
         view={project.view}
         onNavigate={navigate}
         onReset={resetProject}

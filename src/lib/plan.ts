@@ -13,6 +13,7 @@ import {
 
 const DAY_IN_MILLISECONDS = 86_400_000;
 const MAX_SCHEDULING_DAYS = 1_500;
+const MINUTE_TOLERANCE = 0.0001;
 
 const templateCandidates = [
   {
@@ -373,6 +374,8 @@ function capacityForDay(weeklyHours: number, value: string): number {
   return (weeklyHours * 60 * dayWeight(value)) / 5.5;
 }
 
+export const WEEKLY_HOURS_OPTIONS: readonly number[] = [5, 8, 10, 12, 15];
+
 export const PLANNING_DEPTH_OPTIONS = [
   {
     value: "focused",
@@ -511,17 +514,17 @@ function scheduleTask(
   let startDate: string | undefined;
   let inspectedDays = 0;
 
-  while (remaining > 0.0001) {
+  while (remaining > MINUTE_TOLERANCE) {
     const dailyCapacity = capacityForDay(weeklyHours, current);
     const used = usedCapacity.get(current) ?? 0;
     const available = Math.max(0, dailyCapacity - used);
 
-    if (available > 0.0001) {
+    if (available > MINUTE_TOLERANCE) {
       startDate ??= current;
       const allocated = Math.min(available, remaining);
       usedCapacity.set(current, used + allocated);
       remaining -= allocated;
-      if (remaining <= 0.0001) {
+      if (remaining <= MINUTE_TOLERANCE) {
         return { startDate, dueDate: current };
       }
     }
@@ -582,28 +585,41 @@ function buildCapacityRisk(
   );
   const shortfallMinutes = Math.max(0, remainingMinutes - availableMinutes);
   const deadlinePassed = scheduleStart > input.dueDate;
-  if (shortfallMinutes <= 0.0001 && !deadlinePassed) return null;
+  if (shortfallMinutes <= MINUTE_TOLERANCE && !deadlinePassed) return null;
 
   const capacityPerWeeklyHour = calculateAvailableMinutes(
     1,
     scheduleStart,
     input.dueDate,
   );
+  // Use the scheduler's tolerance so an exact fit is not rounded up another half hour.
   const requiredWeeklyHours =
     capacityPerWeeklyHour > 0
-      ? Math.ceil((remainingMinutes / capacityPerWeeklyHour) * 2) / 2
+      ? Math.ceil(((remainingMinutes - MINUTE_TOLERANCE) / capacityPerWeeklyHour) * 2) / 2
       : 0;
-  const roundedShortfall = Math.ceil(shortfallMinutes);
+  const roundedShortfall = Math.ceil(shortfallMinutes - MINUTE_TOLERANCE);
+
+  let message: string;
+  if (deadlinePassed) {
+    message = `The deadline has passed with ${Math.ceil(remainingMinutes / 60)} hours of work remaining.`;
+  } else if (capacityPerWeeklyHour === 0) {
+    message = "This plan leaves Sundays free, so there is no study time scheduled by the deadline. Check the deadline and prioritise required tasks.";
+  } else {
+    const suggestedHours = WEEKLY_HOURS_OPTIONS.find(
+      (hours) => hours > input.weeklyHours && hours >= requiredWeeklyHours,
+    );
+    message = suggestedHours === undefined
+      ? `The plan is ${roundedShortfall} min short. No weekly option covers the remaining work. Check the deadline and prioritise required tasks.`
+      : `The plan is ${roundedShortfall} min short. Choose ${suggestedHours} hours per week if you have that time.`;
+  }
 
   return {
     remainingMinutes,
-    availableMinutes: Math.floor(availableMinutes),
+    availableMinutes: Math.floor(availableMinutes + MINUTE_TOLERANCE),
     shortfallMinutes: roundedShortfall,
     requiredWeeklyHours,
     deadlinePassed,
-    message: deadlinePassed
-      ? `The deadline has passed with ${Math.ceil(remainingMinutes / 60)} hours of work remaining.`
-      : `The plan is ${Math.ceil(roundedShortfall / 60)} hours over available capacity. Increase to about ${requiredWeeklyHours} hours per week or narrow the scope.`,
+    message,
   };
 }
 

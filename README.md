@@ -75,6 +75,17 @@ heading for less direct instructions and check the list against your brief.
 
 ## What works today
 
+### v0.9.1 · Workspace navigation
+
+Tabbing out of the backup or community menu closes it so you can see the
+next control. In the fictional sample, **Progress** shows **Confirmed** when
+the plan, current draft check and seven manual checks are complete.
+Editing the draft or undoing a check brings the step back to **In progress**.
+You still make the final decision about your work.
+
+Try the [five-minute browser checklist](./docs/BROWSER_COMPATIBILITY.md)
+with the fictional files to verify local saving and backup recovery.
+
 ### v0.9.0 · Independent draft checks
 
 Start a check without a saved project, review each requirement against

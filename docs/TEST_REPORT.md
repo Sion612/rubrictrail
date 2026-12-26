@@ -1,6 +1,21 @@
 # Verification report
 
-Report last updated: 31 August 2026
+## December 2026 verification
+
+The [v0.9.0 release](https://github.com/Sion612/rubrictrail/releases/tag/v0.9.0)
+is tied to [`e1f83c9`](https://github.com/Sion612/rubrictrail/commit/e1f83c930f9863579289d08901aa081defed1de1).
+Both [main CI](https://github.com/Sion612/rubrictrail/actions/runs/51843393694)
+and [Pages deployment and smoke checks](https://github.com/Sion612/rubrictrail/actions/runs/51844336023)
+passed for that commit.
+
+The [browser checklist](./BROWSER_COMPATIBILITY.md) records the exact
+revision for each subsequent compatibility check. It covers fictional
+material, local persistence, backup recovery and observed page requests.
+Its Firefox and Playwright WebKit runs are separate from routine Chromium
+CI. Safari remains untested.
+
+## Earlier verification through 31 August 2026
+
 Runtime: bundled Node.js 24 locally; the repository remains pinned to pnpm
 11.9.0 for CI and contributor installs.
 Browser method: Playwright projects at desktop 1440×900 and narrow 390×844

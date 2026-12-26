@@ -4,6 +4,17 @@ All notable changes will be recorded here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-26
+
+### Changed
+
+- Updated the [browser checklist](docs/BROWSER_COMPATIBILITY.md) for the
+  current workspace and recorded Firefox and Playwright WebKit results on
+  a specific public deployment.
+- Updated React, the icon library, the OpenAI SDK and build tooling.
+  The self-hosted adapter now supplies the SDK's strict output format for
+  both assignment analysis and draft checks.
+
 ### Fixed
 
 - Report timeouts from the optional self-hosted OpenAI SDK as retryable

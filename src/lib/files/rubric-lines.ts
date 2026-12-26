@@ -37,6 +37,47 @@ export function isWeightCell(value: string) {
   return PERCENT.test(normalizeNumbers(value).replaceAll("（", "(").replaceAll("）", ")"));
 }
 
+function tableCells(value: string, separator: string, leadingPipe: boolean) {
+  // A leading pipe in a borderless table separates an empty first cell.
+  let row = separator === "|" ? value.trim().replace(/\|$/u, "") : value;
+  if (leadingPipe) row = row.replace(/^\|/u, "");
+  return row.split(separator).map((cell) => cell.trim().replaceAll("**", ""));
+}
+
+/** Only a labelled table can disambiguate weights from percentages in other columns. */
+export function rubricColumns(value: string) {
+  const separator = value.includes("\t") ? "\t" : "|";
+  if (!value.includes(separator)) return null;
+  const header = compactHan(value).replace(/^\s*#{1,6}\s+/u, "");
+  const leadingPipe = separator === "|" && header.trimStart().startsWith("|");
+  const cells = tableCells(header, separator, leadingPipe);
+  const names = cells.flatMap((cell, index) =>
+    /^(?:(?:(?:assessment|marking)\s+)?(?:criterion|criteria)|评分项(?:目)?|评分标准|评估项目)$/iu.test(cell) ? [index] : []);
+  if (!names.length) return null;
+  const weights = cells.flatMap((cell, index) =>
+    /^(?:weight(?:ing)?|权重|比重)(?:\s*[（(][%％][）)])?$/iu.test(cell) ? [index] : []);
+  if (!weights.length) return null;
+  return {
+    separator, leadingPipe, width: cells.length,
+    nameIndex: names.length === 1 ? names[0] : null,
+    weightIndex: weights.length === 1 ? weights[0] : null,
+  };
+}
+
+export function tableCriterion(value: string, columns: NonNullable<ReturnType<typeof rubricColumns>>) {
+  // Keep empty cells in position. Never borrow a percentage from the description
+  // if the weight is absent, ambiguous or outside the expected table shape.
+  const cells = tableCells(value, columns.separator, columns.leadingPipe);
+  if (cells.length === columns.width + 1 && /^\d{1,2}[.)]?$/u.test(cells[0])) cells.shift();
+  if (columns.nameIndex === null || cells.length > columns.width) return null;
+  const name = bareCriterionName(cells[columns.nameIndex] ?? "");
+  if (!name || /^(?:优秀|良好|及格|不及格|中等|满分)$/u.test(name)) return null;
+  const cell = columns.weightIndex !== null ? cells[columns.weightIndex] : undefined;
+  if (cell && isWeightCell(cell)) return { name, weight: parseExplicitWeight(normalizeNumbers(cell)) };
+  const points = cell ? parsePointCriterionLine(name + " " + cell) : null;
+  return points?.name === name ? points : { name, weight: null };
+}
+
 /** Only apply bare-name recognition to a field explicitly supplied as a rubric. */
 export function bareCriterionName(value: string) {
   if (value.length > 110 || /[|%\t％。！？?!.;；:：]$/u.test(value)) return null;

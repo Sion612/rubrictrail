@@ -21,12 +21,16 @@ import {
 } from "./parse-assignment-files";
 
 const parserMocks = vi.hoisted(() => ({
-  extractRawText: vi.fn(),
+  readDocx: vi.fn(),
   getDocument: vi.fn(),
 }));
 
 vi.mock("mammoth", () => ({
-  extractRawText: parserMocks.extractRawText,
+  convertToHtml: async (input: unknown, options: { transformDocument: (doc: unknown) => unknown }) => {
+    const result = await parserMocks.readDocx(input);
+    options.transformDocument({ type: "document", children: [{ type: "text", value: result.value }] });
+    return { value: "" };
+  },
 }));
 
 vi.mock("pdfjs-dist", () => ({
@@ -128,7 +132,7 @@ function makeOcrAdapter(options: {
 
 describe("parseAssignmentFiles", () => {
   beforeEach(() => {
-    parserMocks.extractRawText.mockReset();
+    parserMocks.readDocx.mockReset();
     parserMocks.getDocument.mockReset();
   });
 
@@ -151,7 +155,7 @@ describe("parseAssignmentFiles", () => {
     expect(result.sources[0].endOffset).toBe(result.sources[0].text.length);
     expect(result.sources[1].startOffset).toBe(result.sources[0].endOffset + 2);
     expect(result.totalBytes).toBe(first.size + second.size);
-    expect(parserMocks.extractRawText).not.toHaveBeenCalled();
+    expect(parserMocks.readDocx).not.toHaveBeenCalled();
     expect(parserMocks.getDocument).not.toHaveBeenCalled();
   });
 
@@ -230,7 +234,7 @@ describe("parseAssignmentFiles", () => {
     await expect(parseAssignmentFiles(files)).rejects.toSatisfy(
       expectErrorCode("TOO_MANY_FILES"),
     );
-    expect(parserMocks.extractRawText).not.toHaveBeenCalled();
+    expect(parserMocks.readDocx).not.toHaveBeenCalled();
     expect(parserMocks.getDocument).not.toHaveBeenCalled();
   });
 
@@ -255,7 +259,7 @@ describe("parseAssignmentFiles", () => {
     await expect(parseAssignmentFiles(files)).rejects.toSatisfy(
       expectErrorCode("TOTAL_FILE_SIZE_TOO_LARGE"),
     );
-    expect(parserMocks.extractRawText).not.toHaveBeenCalled();
+    expect(parserMocks.readDocx).not.toHaveBeenCalled();
     expect(parserMocks.getDocument).not.toHaveBeenCalled();
   });
 
@@ -263,7 +267,7 @@ describe("parseAssignmentFiles", () => {
     const firstLength = Math.floor(
       ASSIGNMENT_EXTRACTED_TEXT_MAX_CHARACTERS / 2,
     );
-    parserMocks.extractRawText
+    parserMocks.readDocx
       .mockResolvedValueOnce({ value: "a".repeat(firstLength) })
       .mockResolvedValueOnce({
         value: "b".repeat(
@@ -286,7 +290,7 @@ describe("parseAssignmentFiles", () => {
     await expect(parseAssignmentFiles(files)).rejects.toSatisfy(
       expectErrorCode("EXTRACTED_TEXT_TOO_LARGE"),
     );
-    expect(parserMocks.extractRawText).toHaveBeenCalledTimes(2);
+    expect(parserMocks.readDocx).toHaveBeenCalledTimes(2);
   });
 
   it("accepts the exact extracted-character limit and rejects one more", async () => {
@@ -408,7 +412,7 @@ describe("parseAssignmentFiles", () => {
   });
 
   it("loads mammoth only for DOCX and extracts raw text", async () => {
-    parserMocks.extractRawText.mockResolvedValue({
+    parserMocks.readDocx.mockResolvedValue({
       value: "Operations Management\n\nDue date: 22 July 2026",
     });
     const file = makeFile(
@@ -419,13 +423,13 @@ describe("parseAssignmentFiles", () => {
 
     const result = await parseAssignmentFiles([file]);
 
-    expect(parserMocks.extractRawText).toHaveBeenCalledOnce();
+    expect(parserMocks.readDocx).toHaveBeenCalledOnce();
     expect(result.sources[0]).toMatchObject({ kind: "docx", pageCount: null });
     expect(result.text).toContain("Due date: 22 July 2026");
   });
 
   it("maps a broken DOCX to CORRUPT_DOCUMENT", async () => {
-    parserMocks.extractRawText.mockRejectedValue(new Error("invalid zip"));
+    parserMocks.readDocx.mockRejectedValue(new Error("invalid zip"));
     const file = makeFile(
       "broken",
       "brief.docx",
@@ -1013,7 +1017,7 @@ describe("parseAssignmentFiles", () => {
 
 describe("parseAssignmentFilesWithRecovery", () => {
   beforeEach(() => {
-    parserMocks.extractRawText.mockReset();
+    parserMocks.readDocx.mockReset();
     parserMocks.getDocument.mockReset();
   });
 
@@ -1108,7 +1112,7 @@ describe("parseAssignmentFilesWithRecovery", () => {
   });
 
   it("continues after a corrupt document and keeps later source identity", async () => {
-    parserMocks.extractRawText.mockRejectedValue(new Error("invalid zip"));
+    parserMocks.readDocx.mockRejectedValue(new Error("invalid zip"));
     const files = [
       makeFile("Assignment title: Service Report", "brief.txt"),
       makeFile(
@@ -1154,7 +1158,7 @@ describe("parseAssignmentFilesWithRecovery", () => {
   });
 
   it("keeps extracted-text exhaustion as a batch-level failure", async () => {
-    parserMocks.extractRawText.mockResolvedValue({
+    parserMocks.readDocx.mockResolvedValue({
       value: "x".repeat(ASSIGNMENT_EXTRACTED_TEXT_MAX_CHARACTERS),
     });
     const trailing = makeFile("Rubric\nAnalysis | 100%", "rubric.txt");
@@ -1289,7 +1293,7 @@ describe("parseAssignmentFilesWithRecovery", () => {
   });
 
   it("stops the batch when a local parser is unavailable", async () => {
-    parserMocks.extractRawText.mockRejectedValue(
+    parserMocks.readDocx.mockRejectedValue(
       new AssignmentFileParseError(
         "PARSER_UNAVAILABLE",
         "The local DOCX reader is unavailable.",

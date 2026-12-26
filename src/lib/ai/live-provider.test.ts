@@ -8,6 +8,7 @@ vi.mock("server-only", () => ({}));
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 // Exercise the installed SDK's schema conversion and response parser, without a network call.
@@ -50,6 +51,21 @@ function draftResponse() {
 }
 
 describe("Live structured outputs", () => {
+  it("reports an SDK timeout as retryable after the request attempts expire", async () => {
+    vi.useFakeTimers();
+    const fetch = vi.fn((_url: unknown, init: RequestInit) => new Promise<Response>((_, reject) => {
+      init.signal?.addEventListener("abort", () => reject(new DOMException("Timed out", "AbortError")));
+    }));
+    vi.stubGlobal("fetch", fetch);
+    const provider = new OpenAiLiveProvider({ apiKey: "offline-test", model: "gpt-5.6", timeout: 10_000 });
+
+    const result = provider.checkDraft(draft).catch((error: unknown) => error);
+    await vi.runAllTimersAsync();
+
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(await result).toMatchObject({ code: "UPSTREAM_TIMEOUT", status: 504, retryable: true });
+  });
+
   it("uses a strict format and restores absent locator fields without losing source links", async () => {
     const { sourceDocuments, ...analysis } = SAMPLE_ASSIGNMENT;
     const evidence = analysis.evidence.map((item) => ({ ...item, documentId: LIVE_BRIEF_DOCUMENT_ID }));

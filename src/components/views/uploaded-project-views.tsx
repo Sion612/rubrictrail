@@ -71,7 +71,7 @@ export function UploadedBriefView({ project, onNavigate }: UploadedBriefViewProp
     <div className="view-stack uploaded-brief-view">
       <header className="view-header">
         <p className="eyebrow">{messages.brief}</p>
-        <h1>{project.title}</h1>
+        <h1 tabIndex={-1}>{project.title}</h1>
         <p>{messages.briefDescription}</p>
       </header>
 
@@ -93,7 +93,9 @@ export function UploadedBriefView({ project, onNavigate }: UploadedBriefViewProp
             <p className="eyebrow">{messages.sourceRegister}</p>
             <h2 id="source-register-title">{messages.sourcesTitle}</h2>
           </div>
-          <span>{interpolateViewMessage(messages.sourceWords, { count: formatNumber(project.extractedWordCount) })}</span>
+          <span>{interpolateViewMessage(messages.sourceCount, {
+            count: formatNumber(project.sources?.length ?? project.fileNames.length),
+          })}</span>
         </div>
         <ul>
           {project.sources

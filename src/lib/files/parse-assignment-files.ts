@@ -1394,6 +1394,21 @@ function extractDeadlines(lines: TextLine[], sources: ParsedAssignmentSource[]) 
   return candidates;
 }
 
+// A section budget is not an assignment total, even when every section
+// has the same limit. Only inspect qualifiers attached to this quantity.
+function hasSectionScope(text: string, start: number, end: number) {
+  const before = text.slice(0, start).trimEnd()
+    .replace(/(?:\b(?:write|submit|prepare)(?:\s+an?)?|请)$/iu, "").trimEnd()
+    .replace(/[:：–—(-]$/u, "").trimEnd();
+  const after = text.slice(end).trimStart().replace(/^[（(]/u, "").trimStart();
+  return /\b(?:abstract|executive summary|introduction|main body|conclusion|appendix)$/iu.test(before) ||
+    /\b(?:part|section|question|chapter)\s+(?:[a-z]|\d+|[ivx]+)$/iu.test(before) ||
+    /(?:摘要|引言|正文|结论|附录|(?:第[一二三四五六七八九十\d]+|每个?)(?:部分|题|章|节|段))的?$/u.test(before) ||
+    /^(?:per|(?:for\s+)?each)\s+(?:part|section|question|chapter|paragraph|answer)\b/iu.test(after) ||
+    /^for\s+(?:the\s+)?(?:abstract|executive summary|introduction|main body|conclusion|appendix)\b/iu.test(after) ||
+    /^每个?(?:部分|题|章|节|段)/u.test(after);
+}
+
 function extractWordCount(
   lines: TextLine[],
   sources: ParsedAssignmentSource[],
@@ -1420,8 +1435,9 @@ function extractWordCount(
       if (!match?.[1] || !/^(?:\d+|\d{1,3}(?:,\d{3})+)$/u.test(match[1])) continue;
       const value = Number(match[1].replaceAll(",", ""));
       if (value <= 0) continue;
-      if (candidate && candidate.value !== value) return missingField();
       const start = match.index ?? 0;
+      if (hasSectionScope(text, start, start + match[0].length)) break;
+      if (candidate && candidate.value !== value) return missingField();
       const { raw } = field.originalRange(start, start + match[0].length);
       candidate ??= foundField(value, raw, line, sources);
       break;

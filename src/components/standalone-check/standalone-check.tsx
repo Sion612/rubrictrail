@@ -28,6 +28,11 @@ interface TextInput {
   omitted?: number;
   summary?: UploadedAssignmentSummary;
 }
+interface InputError {
+  side: Side;
+  target: "upload" | "text";
+  reason: "error" | "missing" | "oversize" | AssignmentFileParseError;
+}
 interface FileProblem {
   side: Side;
   issues: readonly SkippedAssignmentFile[];
@@ -103,7 +108,9 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange, startWith
   const [problem, setProblem] = useState<FileProblem | null>(null);
   const [progress, setProgress] = useState<AssignmentImageOcrProgress | null>(null);
   const busy = !!reading || !!problem?.partial;
-  const [error, setError] = useState<"error" | "missing" | "oversize" | AssignmentFileParseError | null>(null);
+  const [error, setError] = useState<InputError | null>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   const draftRef = useRef<HTMLTextAreaElement>(null);
@@ -128,6 +135,14 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange, startWith
     }
     return () => { mounted.current = false; };
   }, [openExample]);
+
+  useLayoutEffect(() => {
+    if (!error || reading) return;
+    // The upload button is disabled during reading. Wait for it to be enabled again.
+    const control = error.target === "upload" ? retryRef : error.side === "source" ? sourceRef : draftRef;
+    control.current?.focus();
+    errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error, reading]);
 
   useEffect(() => {
     if (!hasContent) return;
@@ -179,7 +194,7 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange, startWith
       });
       if (!mounted.current) return;
       if (tooLarge(parsed.text)) {
-        setError("oversize");
+        setError({ side, target: "upload", reason: "oversize" });
         return;
       }
       const selection = {
@@ -198,7 +213,7 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange, startWith
       if (reason instanceof AssignmentFileBatchParseError) {
         setProblem({ side, ready: [], issues: reason.failures });
       } else {
-        setError(reason instanceof AssignmentFileParseError ? reason : "error");
+        setError({ side, target: "upload", reason: reason instanceof AssignmentFileParseError ? reason : "error" });
       }
     } finally {
       if (mounted.current) setReading(null);
@@ -208,13 +223,12 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange, startWith
   function run() {
     if (busy) return;
     if (!imported && !source.text.replace(/\u0000/gu, "").trim()) {
-      setError("missing");
-      sourceRef.current?.focus();
+      setError({ side: "source", target: "text", reason: "missing" });
       return;
     }
-    if (tooLarge(source.text) || tooLarge(draft.text)) {
-      setError("oversize");
-      (tooLarge(source.text) ? sourceRef : draftRef).current?.focus();
+    const oversized = tooLarge(source.text) ? "source" : tooLarge(draft.text) ? "draft" : null;
+    if (oversized) {
+      setError({ side: oversized, target: "text", reason: "oversize" });
       return;
     }
     if (hasSourceChange && changed.current && !window.confirm(m.resetReview)) return;
@@ -242,6 +256,9 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange, startWith
     const inputRef = brief ? sourceRef : draftRef;
     const fileRef = brief ? sourceFileRef : draftFileRef;
     const locked = brief && lockedSource;
+    const issue = error?.side === side ? error : null;
+    const uploadIssue = issue?.target === "upload";
+    const errorId = `review-${side}-error`;
     return (
       <div className={styles.editor}>
         <div className={styles.bar}>
@@ -251,7 +268,14 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange, startWith
           </label>
           {!brief || !imported ? (
             <>
-              <button type="button" className={styles.outline} onClick={() => fileRef.current?.click()} disabled={busy}>
+              <button
+                type="button"
+                className={styles.outline}
+                ref={uploadIssue ? retryRef : undefined}
+                aria-describedby={uploadIssue ? errorId : undefined}
+                onClick={() => fileRef.current?.click()}
+                disabled={busy}
+              >
                 <Upload aria-hidden="true" /> {fileLabel}
               </button>
               <input
@@ -271,9 +295,16 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange, startWith
             </>
           ) : null}
         </div>
+        {issue ? (
+          <p ref={errorRef} id={errorId} role="alert" className={styles.caution}>
+            {issue.reason instanceof AssignmentFileParseError ? fileIssueReason(issue.reason.code, intake) : m[issue.reason]}
+          </p>
+        ) : null}
         <textarea
           id={`review-${side}`}
           ref={inputRef}
+          aria-invalid={issue?.target === "text" || undefined}
+          aria-describedby={issue?.target === "text" ? errorId : undefined}
           placeholder={brief ? m.sourceHint : m.draftHint}
           rows={7}
           readOnly={locked || busy}
@@ -350,11 +381,6 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange, startWith
         </div>
         <small className={styles.help}>{m.limits}</small>
         {source.ocr || draft.ocr ? <p className={styles.caution}>{m.ocr}</p> : null}
-        {error ? (
-          <p role="alert" className={styles.caution}>
-            {error instanceof AssignmentFileParseError ? fileIssueReason(error.code, intake) : m[error]}
-          </p>
-        ) : null}
         {stale && active ? (
           <div className={styles.caution} role="status">
             {hasSourceChange ? m.sourceChanged : m.updated}

@@ -227,6 +227,36 @@ test("a local correction keeps the original, notes and points and only reopens t
   await expectNoHorizontalOverflow(page);
 });
 
+test("failed file selections keep the explanation and retry control together", async ({ page }, testInfo) => {
+  if (testInfo.project.name.startsWith("mobile")) await page.setViewportSize({ width: 390, height: 740 });
+  await button(page, "Start check").click();
+  const upload = button(page, "Upload files");
+  const alert = page.locator('section[aria-labelledby="check-title"]').getByRole("alert");
+  const files = Array.from({ length: 11 }, (_, i) => textFile(`part-${i}.txt`, "Explain the findings."));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const selection = page.waitForEvent("filechooser");
+    await upload.click();
+    await (await selection).setFiles(files);
+    await expect(alert).toContainText("more than 10 files");
+    await expect(alert).toBeInViewport();
+    await expect(upload).toBeFocused();
+    await expect(upload).toHaveAccessibleDescription(/more than 10 files/);
+  }
+
+  await page.getByTestId("review-source-file").setInputFiles(textFile("brief.txt", "Explain the findings."));
+  await expect(alert).toBeHidden();
+  await draft(page).fill("Keep this draft");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByTestId("review-draft-file").setInputFiles(textFile("long.txt", "x".repeat(100_001)));
+  await expect(alert).toContainText("100,000");
+  await expect(alert).toBeInViewport();
+  await expect(button(page, "Upload draft")).toBeFocused();
+  await expect(draft(page)).toHaveValue("Keep this draft");
+  await expectNoHorizontalOverflow(page);
+  await button(page, "Review requirements").click();
+  await expect(page.locator("#review-heading")).toBeVisible();
+});
+
 test("a damaged file can be excluded explicitly without losing the draft or earlier notes", async ({ page }) => {
   await button(page, "Start check").click();
   const source = page.locator("#review-source");

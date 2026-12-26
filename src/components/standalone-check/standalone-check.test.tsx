@@ -216,10 +216,17 @@ describe("independent draft review", () => {
     render(<StandaloneCheckView />);
     fireEvent.click(button("Review requirements"));
     expect(screen.getByRole("alert")).toHaveTextContent("Add a brief");
+    const source = screen.getByLabelText("Brief or rubric");
+    expect(source).toHaveFocus();
+    expect(source).toHaveAccessibleDescription(/Add a brief/);
+    expect(source).toHaveAttribute("aria-invalid", "true");
     fill("Brief or rubric", "x".repeat(100_001));
     fireEvent.click(button("Review requirements"));
     expect(screen.getByRole("alert")).toHaveTextContent("100,000");
+    expect(source).toHaveAccessibleDescription(/100,000/);
     fill("Brief or rubric", "Discuss limitations.");
+    expect(source).not.toHaveAttribute("aria-invalid");
+    expect(source).not.toHaveAttribute("aria-describedby");
     fill("Your draft", "Keep this text.");
     fireEvent.change(screen.getByTestId("review-draft-file"), {
       target: { files: [new File(["data"], "work.bin")] },

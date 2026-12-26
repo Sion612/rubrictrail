@@ -1411,7 +1411,8 @@ input:not([type="checkbox"]):not([type="radio"]):hover, select:hover, textarea:h
   .paste-intake-actions, .intake-error-actions { flex-direction: column; }
   .paste-intake-actions .button, .intake-error-actions .button { width: 100%; justify-content: center; }
   .partial-file-groups { grid-template-columns: 1fr; }
-  .project-backup-popover { position: fixed; top: 64px; right: 12px; }
+  .project-backup-menu { position: static; }
+  .project-backup-popover { right: 12px; }
   .start-own-project-button { min-height: 44px; justify-content: center; padding: 0 9px; font-size: 0.68rem; }
   .header-actions .icon-button { width: 44px; height: 44px; }
 }

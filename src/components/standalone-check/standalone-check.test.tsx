@@ -20,6 +20,26 @@ afterEach(() => {
 });
 
 describe("independent draft review", () => {
+  it("protects an example after the first note and clears back to blank inputs", () => {
+    const dirty = vi.fn();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<StandaloneCheckView startWithExample onDirtyChange={dirty} />);
+    expect(screen.getByText("0 of 2 checked")).toBeVisible();
+    expect(dirty).not.toHaveBeenCalled();
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+
+    fill("Your self-check", "Verify the hand-off.");
+    expect(dirty).toHaveBeenCalledWith(true);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+    fireEvent.click(button("Clear"));
+    expect(screen.getByDisplayValue("Verify the hand-off.")).toBeVisible();
+    confirm.mockReturnValue(true);
+    fireEvent.click(button("Clear"));
+    expect(screen.getByRole("textbox", { name: "Brief or rubric" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Your draft" })).toHaveValue("");
+    expect(dirty).toHaveBeenLastCalledWith(false);
+  });
+
   it("keeps notes, clears decisions and hides stale passages after a draft change", () => {
     render(<StandaloneCheckView />);
     fireEvent.click(button("Use example"));
@@ -51,18 +71,26 @@ describe("independent draft review", () => {
     fill("Add a missing requirement", "Compare alternatives");
     fireEvent.click(button("Add requirement"));
     expect(screen.getByText("1 of 3 checked")).toBeVisible();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     fireEvent.click(button("Remove Compare alternatives from this checklist"));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(screen.getByText("1 of 3 checked")).toBeVisible();
+    confirm.mockReturnValueOnce(true);
+    fireEvent.click(button("Remove Compare alternatives from this checklist"));
+    expect(screen.getByText("1 of 2 checked")).toBeVisible();
     fireEvent.click(button("Show all"));
     expect(screen.getByRole("checkbox", { name: "I reviewed Writing" })).toBeChecked();
   });
 
   it("warns about duplicate marks until resolved and never jumps to the current open row", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     render(<StandaloneCheckView />);
     fill("Brief or rubric", "Rubric\nAnalysis 15 marks\nAnalysis 25 marks");
     fireEvent.click(button("Review requirements"));
     expect(screen.getByText(/items have the same name/)).toBeVisible();
     expect(button(/^Analysis \(15 marks\)/)).toBeVisible();
     fireEvent.click(button("Remove Analysis from this checklist"));
+    expect(confirm).not.toHaveBeenCalled();
     expect(screen.queryByText(/items have the same name/)).not.toBeInTheDocument();
     expect(button(/^Analysis \(25 marks\)/)).toHaveAttribute("aria-expanded", "true");
     expect(screen.queryByRole("button", { name: "Next unchecked item" })).not.toBeInTheDocument();
@@ -196,10 +224,17 @@ describe("independent draft review", () => {
     render(<StandaloneCheckView />);
     fireEvent.click(button("Review requirements"));
     expect(screen.getByRole("alert")).toHaveTextContent("Add a brief");
+    const source = screen.getByLabelText("Brief or rubric");
+    expect(source).toHaveFocus();
+    expect(source).toHaveAccessibleDescription(/Add a brief/);
+    expect(source).toHaveAttribute("aria-invalid", "true");
     fill("Brief or rubric", "x".repeat(100_001));
     fireEvent.click(button("Review requirements"));
     expect(screen.getByRole("alert")).toHaveTextContent("100,000");
+    expect(source).toHaveAccessibleDescription(/100,000/);
     fill("Brief or rubric", "Discuss limitations.");
+    expect(source).not.toHaveAttribute("aria-invalid");
+    expect(source).not.toHaveAttribute("aria-describedby");
     fill("Your draft", "Keep this text.");
     fireEvent.change(screen.getByTestId("review-draft-file"), {
       target: { files: [new File(["data"], "work.bin")] },

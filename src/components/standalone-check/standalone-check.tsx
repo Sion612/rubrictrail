@@ -28,6 +28,11 @@ interface TextInput {
   omitted?: number;
   summary?: UploadedAssignmentSummary;
 }
+interface InputError {
+  side: Side;
+  target: "upload" | "text";
+  reason: "error" | "missing" | "oversize" | AssignmentFileParseError;
+}
 interface FileProblem {
   side: Side;
   issues: readonly SkippedAssignmentFile[];
@@ -73,27 +78,39 @@ function selectDraftPassage(field: HTMLTextAreaElement, start: number, end: numb
   }
 }
 
-export function StandaloneCheckView({ imported, onBack, onDirtyChange }: StandaloneProps) {
+function focusChecklist() {
+  const target = document.getElementById("review-heading");
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "start" });
+}
+
+export function StandaloneCheckView({ imported, onBack, onDirtyChange, startWithExample = false }: StandaloneProps) {
   const m = useLocalizedMessages(reviewEn, reviewZhCN);
   const intake = useLocalizedMessages(intakeEn, intakeZhCN);
+  const openExample = startWithExample && !imported;
+  const [pristineExample, setPristineExample] = useState(openExample);
   const [importedList] = useState(() => imported ? checklistFromSummary(imported.summary, imported.edits) : null);
   const lockedSource = Boolean(importedList?.items.length);
   const [located, setLocated] = useState<number | null>(null);
   const [source, setSource] = useState<TextInput>(() => ({
-    text: importedList ? importedList.items.map((item) =>
+    text: openExample ? m.exampleBrief : importedList ? importedList.items.map((item) =>
       item.name + (item.pointLabel ? " · " + item.pointLabel : "") + (item.weight === null ? "" : " · " + item.weight + "%"),
     ).join("\n") : "",
     ocr: imported?.ocr,
     omitted: imported?.omitted,
     summary: imported?.summary,
   }));
-  const [draft, setDraft] = useState<TextInput>({ text: "" });
-  const [active, setActive] = useState<ActiveCheck | null>(null);
+  const [draft, setDraft] = useState<TextInput>({ text: openExample ? m.exampleDraft : "" });
+  const [active, setActive] = useState<ActiveCheck | null>(() => openExample ? {
+    source, draft: draft.text, list: pastedChecklist(source.text), version: 1,
+  } : null);
   const [reading, setReading] = useState<Side | null>(null);
   const [problem, setProblem] = useState<FileProblem | null>(null);
   const [progress, setProgress] = useState<AssignmentImageOcrProgress | null>(null);
   const busy = !!reading || !!problem?.partial;
-  const [error, setError] = useState<"error" | "missing" | "oversize" | AssignmentFileParseError | null>(null);
+  const [error, setError] = useState<InputError | null>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const sourceRef = useRef<HTMLTextAreaElement>(null);
   const draftRef = useRef<HTMLTextAreaElement>(null);
@@ -104,18 +121,28 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
   const hasSourceChange = active && (source.text !== active.source.text || source.summary !== active.source.summary);
   const stale = hasSourceChange || (active && draft.text !== active.draft);
   const hasInput = Boolean((!lockedSource && source.text) || draft.text);
-  const hasContent = Boolean(hasInput || active);
+  const hasContent = !pristineExample && Boolean(hasInput || active);
 
   // Focus before the lazy view paints. A later effect can steal the first keystroke.
   useLayoutEffect(() => {
     mounted.current = true;
     const title = heading.current;
-    if (title && !title.closest("section")?.contains(document.activeElement)) {
+    if (openExample) {
+      focusChecklist();
+    } else if (title && !title.closest("section")?.contains(document.activeElement)) {
       title.focus({ preventScroll: true });
       window.scrollTo({ top: 0, behavior: "instant" });
     }
     return () => { mounted.current = false; };
-  }, []);
+  }, [openExample]);
+
+  useLayoutEffect(() => {
+    if (!error || reading) return;
+    // The upload button is disabled during reading. Wait for it to be enabled again.
+    const control = error.target === "upload" ? retryRef : error.side === "source" ? sourceRef : draftRef;
+    control.current?.focus();
+    errorRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [error, reading]);
 
   useEffect(() => {
     if (!hasContent) return;
@@ -127,13 +154,18 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
     return () => window.removeEventListener("beforeunload", confirmClose);
   }, [hasContent]);
 
+  function markDirty() {
+    setPristineExample(false);
+    onDirtyChange?.(true);
+  }
+
   function replace(side: Side, data: TextInput) {
     setError(null);
     setProblem(null);
     setLocated(null);
     if (side === "source") setSource(data);
     else setDraft(data);
-    onDirtyChange?.(true);
+    markDirty();
   }
 
   function clear() {
@@ -162,7 +194,7 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
       });
       if (!mounted.current) return;
       if (tooLarge(parsed.text)) {
-        setError("oversize");
+        setError({ side, target: "upload", reason: "oversize" });
         return;
       }
       const selection = {
@@ -181,7 +213,7 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
       if (reason instanceof AssignmentFileBatchParseError) {
         setProblem({ side, ready: [], issues: reason.failures });
       } else {
-        setError(reason instanceof AssignmentFileParseError ? reason : "error");
+        setError({ side, target: "upload", reason: reason instanceof AssignmentFileParseError ? reason : "error" });
       }
     } finally {
       if (mounted.current) setReading(null);
@@ -191,13 +223,12 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
   function run() {
     if (busy) return;
     if (!imported && !source.text.replace(/\u0000/gu, "").trim()) {
-      setError("missing");
-      sourceRef.current?.focus();
+      setError({ side: "source", target: "text", reason: "missing" });
       return;
     }
-    if (tooLarge(source.text) || tooLarge(draft.text)) {
-      setError("oversize");
-      (tooLarge(source.text) ? sourceRef : draftRef).current?.focus();
+    const oversized = tooLarge(source.text) ? "source" : tooLarge(draft.text) ? "draft" : null;
+    if (oversized) {
+      setError({ side: oversized, target: "text", reason: "oversize" });
       return;
     }
     if (hasSourceChange && changed.current && !window.confirm(m.resetReview)) return;
@@ -214,11 +245,7 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
       draft: draft.text,
       version: (active?.version ?? 0) + (reuse ? 0 : 1),
     });
-    requestAnimationFrame(() => {
-      const target = document.getElementById("review-heading");
-      target?.focus({ preventScroll: true });
-      target?.scrollIntoView({ block: "start" });
-    });
+    requestAnimationFrame(focusChecklist);
   }
 
   function editor(side: Side) {
@@ -229,6 +256,9 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
     const inputRef = brief ? sourceRef : draftRef;
     const fileRef = brief ? sourceFileRef : draftFileRef;
     const locked = brief && lockedSource;
+    const issue = error?.side === side ? error : null;
+    const uploadIssue = issue?.target === "upload";
+    const errorId = `review-${side}-error`;
     return (
       <div className={styles.editor}>
         <div className={styles.bar}>
@@ -238,7 +268,14 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
           </label>
           {!brief || !imported ? (
             <>
-              <button type="button" className={styles.outline} onClick={() => fileRef.current?.click()} disabled={busy}>
+              <button
+                type="button"
+                className={styles.outline}
+                ref={uploadIssue ? retryRef : undefined}
+                aria-describedby={uploadIssue ? errorId : undefined}
+                onClick={() => fileRef.current?.click()}
+                disabled={busy}
+              >
                 <Upload aria-hidden="true" /> {fileLabel}
               </button>
               <input
@@ -258,9 +295,16 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
             </>
           ) : null}
         </div>
+        {issue ? (
+          <p ref={errorRef} id={errorId} role="alert" className={styles.caution}>
+            {issue.reason instanceof AssignmentFileParseError ? fileIssueReason(issue.reason.code, intake) : m[issue.reason]}
+          </p>
+        ) : null}
         <textarea
           id={`review-${side}`}
           ref={inputRef}
+          aria-invalid={issue?.target === "text" || undefined}
+          aria-describedby={issue?.target === "text" ? errorId : undefined}
           placeholder={brief ? m.sourceHint : m.draftHint}
           rows={7}
           readOnly={locked || busy}
@@ -337,11 +381,6 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
         </div>
         <small className={styles.help}>{m.limits}</small>
         {source.ocr || draft.ocr ? <p className={styles.caution}>{m.ocr}</p> : null}
-        {error ? (
-          <p role="alert" className={styles.caution}>
-            {error instanceof AssignmentFileParseError ? fileIssueReason(error.code, intake) : m[error]}
-          </p>
-        ) : null}
         {stale && active ? (
           <div className={styles.caution} role="status">
             {hasSourceChange ? m.sourceChanged : m.updated}
@@ -367,7 +406,7 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
             review={active.list}
             draft={active.draft}
             omitted={active.source.omitted ?? 0}
-            markDirty={() => { changed.current = true; onDirtyChange?.(true); }}
+            markDirty={() => { changed.current = true; markDirty(); }}
             locate={({ start, end }, id) => {
               setLocated(id);
               const field = draftRef.current;

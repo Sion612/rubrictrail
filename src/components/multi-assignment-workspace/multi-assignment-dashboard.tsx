@@ -32,13 +32,14 @@ import { courseLabel, localizeSystemText } from "@/lib/i18n/messages/views";
 import styles from "./multi-assignment-dashboard.module.css";
 
 export type NewAssignmentMethod = "upload" | "paste" | "restore" | "sample";
+export type DraftCheckEntry = "blank" | "example";
 
 export interface MultiAssignmentDashboardProps {
   projects: readonly WorkspaceDashboardProject[];
   currentDate: string;
   onOpenAssignment: (projectId: string) => void;
   onNewAssignment: (method: NewAssignmentMethod) => void;
-  onStartCheck?: () => void;
+  onStartCheck?: (entry: DraftCheckEntry) => void;
   upNextLimit?: number;
 }
 
@@ -171,13 +172,20 @@ export function MultiAssignmentDashboard({
   const checkRow = onStartCheck ? (
     <section className={styles.checkRow}>
       <ScanText aria-hidden="true" />
-      <div>
+      <div className={styles.checkCopy}>
         <h2>{messages.checkTitle}</h2>
         <p>{messages.checkDescription}</p>
       </div>
-      <button type="button" className={styles.checkAction} onClick={onStartCheck}>
-        {messages.startCheck} <ArrowRight aria-hidden="true" />
-      </button>
+      <div className={styles.checkActions}>
+        <button type="button" className={styles.checkAction} onClick={() => onStartCheck("blank")}>
+          {messages.startCheck} <ArrowRight aria-hidden="true" />
+        </button>
+        {!model.assignments.length ? (
+          <button type="button" className={styles.quickSample} onClick={() => onStartCheck("example")}>
+            {messages.exampleCheck}
+          </button>
+        ) : null}
+      </div>
     </section>
   ) : null;
 

@@ -29,6 +29,76 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("heading", { name: "My assignments" })).toBeVisible();
 });
 
+test("the empty dashboard opens a fictional draft directly without deciding or saving anything", async ({ page }) => {
+  for (const zh of [false, true]) {
+    if (zh) await workspaceLanguageSwitcher(page).selectOption("zh-CN");
+    const shortcut = button(page, zh ? "核对虚构草稿" : "Try a fictional draft");
+    await expect(shortcut).toBeInViewport();
+    await shortcut.press("Enter");
+    await expect(page.locator("#review-heading")).toBeFocused();
+    await expect(page.locator("#review-heading")).toBeInViewport();
+    const example = zh ? "流程图" : "process map";
+    await expect(draft(page)).toHaveValue(new RegExp(example));
+    const checks = page.getByRole("checkbox");
+    await expect(checks).toHaveCount(2);
+    await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(0);
+    await expectTransient(page, example);
+    await expectNoHorizontalOverflow(page);
+    const home = button(page, zh ? "全部作业" : "All assignments");
+    if (zh) {
+      for (const check of await checks.all()) await check.check();
+      await expect(page.getByText("已核对 2 / 2 项")).toBeVisible();
+      page.once("dialog", (dialog) => dialog.dismiss());
+      await home.click();
+      await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(2);
+      page.once("dialog", (dialog) => dialog.accept());
+    }
+    await home.click();
+    await expect(shortcut).toBeVisible();
+    await expectTransient(page, example);
+    await expectNoHorizontalOverflow(page);
+  }
+  await button(page, "开始检查").click();
+  await expect(draft(page)).toHaveValue("");
+  await expect(page.locator("#review-source")).toHaveValue("");
+});
+
+test("first-use feedback opens a blank public form only on request", async ({ page, context }) => {
+  const form = "https://github.com/Sion612/rubrictrail/issues/new?template=first_use.yml";
+  const visits: string[] = [];
+  // Intercept the new tab's first request before it can reach GitHub.
+  await context.route("https://github.com/**", async (route) => {
+    const request = route.request();
+    visits.push(request.url());
+    expect(request.method()).toBe("GET");
+    expect(request.headers().referer).toBeUndefined();
+    await route.fulfill({ contentType: "text/plain", body: "Feedback form" });
+  });
+  await page.reload();
+  const feedback = page.getByRole("link", { name: "Give feedback on GitHub" });
+  await expect(feedback).toHaveAttribute("href", form);
+  await expect(feedback).toHaveAccessibleDescription(/GitHub account.*public.*coursework/i);
+  await expectNoHorizontalOverflow(page);
+
+  await button(page, "Start check").click();
+  const marker = "Fictional private draft 593";
+  await draft(page).fill(marker);
+  await workspaceLanguageSwitcher(page).selectOption("zh-CN");
+  const localized = page.getByRole("link", { name: "在 GitHub 上反馈" });
+  await expect(localized).toHaveAccessibleDescription(/GitHub 账号.*公开.*作业/u);
+  await expect(localized).toHaveAttribute("rel", "noopener noreferrer");
+  await expectNoHorizontalOverflow(page);
+  expect(visits).toEqual([]);
+  const opened = context.waitForEvent("page");
+  await localized.press("Enter");
+  const formPage = await opened;
+  await expect(formPage).toHaveURL(form);
+  expect(visits).toEqual([form]);
+  await formPage.close();
+  await expect(draft(page)).toHaveValue(marker);
+  await expectTransient(page, marker);
+});
+
 test("a rubric followed by submission instructions retains all four checks in the export", async ({ page }) => {
   await button(page, "Start check").click();
   await page.locator("#review-source").fill(
@@ -131,6 +201,28 @@ test("confirmation and independent check respect a caret placed immediately in e
   await expectTransient(page, "My first words", "My report title");
 });
 
+test("cancelling removal protects an unchecked correction after switching languages", async ({ page }) => {
+  await button(page, "Start check").click();
+  await page.locator("#review-source").fill("Rubric\nAnalysis 60%\nWriting 40%");
+  await button(page, "Review requirements").click();
+  await button(page, "Edit item").click();
+  await page.getByRole("textbox", { name: "Requirement text" }).fill("Process analysis");
+  await button(page, "Apply correction").click();
+  await expect(page.locator("#requirement-0")).toBeFocused();
+  await workspaceLanguageSwitcher(page).selectOption("zh-CN");
+  const remove = button(page, "从本次清单中移除「Process analysis」");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await remove.click();
+  await expect(page.locator("#requirement-0")).toContainText("Process analysis");
+  await expect(page.locator("#passage-0")).toContainText("Analysis 60%");
+  page.once("dialog", (dialog) => dialog.accept());
+  await remove.click();
+  await expect(page.getByRole("checkbox")).toHaveCount(1);
+  await expect(page.locator("#requirement-1")).toBeFocused();
+  await expectTransient(page, "Process analysis");
+  await expectNoHorizontalOverflow(page);
+});
+
 test("a local correction keeps the original, notes and points and only reopens the edited item", async ({ page }) => {
   await openUploadAssignment(page);
   await page.getByTestId("file-input").setInputFiles(
@@ -191,6 +283,36 @@ test("a local correction keeps the original, notes and points and only reopens t
   await expect(note).toHaveValue("Verify against diagram");
   await expectTransient(page, "private draft", "Verify against diagram", "F1ow");
   await expectNoHorizontalOverflow(page);
+});
+
+test("failed file selections keep the explanation and retry control together", async ({ page }, testInfo) => {
+  if (testInfo.project.name.startsWith("mobile")) await page.setViewportSize({ width: 390, height: 740 });
+  await button(page, "Start check").click();
+  const upload = button(page, "Upload files");
+  const alert = page.locator('section[aria-labelledby="check-title"]').getByRole("alert");
+  const files = Array.from({ length: 11 }, (_, i) => textFile(`part-${i}.txt`, "Explain the findings."));
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const selection = page.waitForEvent("filechooser");
+    await upload.click();
+    await (await selection).setFiles(files);
+    await expect(alert).toContainText("more than 10 files");
+    await expect(alert).toBeInViewport();
+    await expect(upload).toBeFocused();
+    await expect(upload).toHaveAccessibleDescription(/more than 10 files/);
+  }
+
+  await page.getByTestId("review-source-file").setInputFiles(textFile("brief.txt", "Explain the findings."));
+  await expect(alert).toBeHidden();
+  await draft(page).fill("Keep this draft");
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByTestId("review-draft-file").setInputFiles(textFile("long.txt", "x".repeat(100_001)));
+  await expect(alert).toContainText("100,000");
+  await expect(alert).toBeInViewport();
+  await expect(button(page, "Upload draft")).toBeFocused();
+  await expect(draft(page)).toHaveValue("Keep this draft");
+  await expectNoHorizontalOverflow(page);
+  await button(page, "Review requirements").click();
+  await expect(page.locator("#review-heading")).toBeVisible();
 });
 
 test("a damaged file can be excluded explicitly without losing the draft or earlier notes", async ({ page }) => {
@@ -361,6 +483,7 @@ test("sample, restore, project steps and workspace operations remain reachable a
   await expect(popup).toBeHidden();
   await returnToAssignments(page);
   await expect(button(page, "Start check")).toBeInViewport();
+  await expect(button(page, "Try a fictional draft")).toHaveCount(0);
   await button(page, "Start check").click();
   await expect(page.locator("#check-title")).toBeFocused();
   await returnToAssignments(page);

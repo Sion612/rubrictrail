@@ -34,9 +34,18 @@ The screenshot shows the fictional example with a self-check note. The
 
 ## Check a draft without creating an assignment
 
-For a quick tour, open the [browser demo](https://sion612.github.io/rubrictrail/)
-and try the fictional example. Tagged releases and verification reports below
-describe their own revisions.
+On an empty **My assignments** page, choose **Try a fictional draft** in the
+[browser demo](https://sion612.github.io/rubrictrail/). Two requirements open
+unchecked. Compare each with the draft, then tick the boxes yourself. The
+example stays in this tab and creates no assignment.
+
+To tell us where you got stuck, use the optional
+[first-use form](https://github.com/Sion612/rubrictrail/issues/new?template=first_use.yml).
+A GitHub account is required and posts are public. Use only the choices
+provided. Leave out coursework, screenshots and personal details. Opening
+the link sends no draft, file name or checklist to GitHub.
+
+To check your own material, follow these steps.
 
 1. Choose **Start check** on **My assignments**. If you already imported a brief,
    use **Check a draft without a plan** on the confirmation form. Missing dates,

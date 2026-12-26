@@ -4,7 +4,21 @@ All notable changes will be recorded here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-26
+
+### Added
+
+- Open a fictional draft with two unchecked requirements directly from an
+  empty dashboard. The example stays in the current tab.
+- Offer a bilingual first-use questionnaire through an optional public GitHub
+  issue. The link contains no assignment or draft data.
+
 ### Fixed
+
+- Show file and paste errors beside the affected control, keep existing
+  draft text and return focus to the upload control after a failed import.
+- Ask before removing a manually added or edited requirement even if it
+  has no note and has not been checked.
 
 - Distinguish labelled opening dates and extension request deadlines from
   the submission deadline in English and Chinese. Keep conflicting dates

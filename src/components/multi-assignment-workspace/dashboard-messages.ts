@@ -7,6 +7,7 @@ export const dashboardEn = {
   checkTitle: "Check a draft",
   checkDescription: "Compare a draft with your brief or rubric. No plan needed.",
   startCheck: "Start check",
+  exampleCheck: "Try a fictional draft",
   local: "Your work stays in this browser.",
   heading: "My assignments",
   description:
@@ -47,6 +48,7 @@ export const dashboardZhCN = {
   checkTitle: "独立检查草稿",
   checkDescription: "对照作业说明或评分标准核对草稿，无需先建计划。",
   startCheck: "开始检查",
+  exampleCheck: "核对虚构草稿",
   local: "你的内容只在此浏览器中处理。",
   heading: "我的作业",
   description: "安排作业进度，或直接核对已有草稿。",

@@ -1,0 +1,60 @@
+name: First-use feedback / 首次使用反馈
+description: Tell us how far you got and what got in the way. 选择你完成的步骤和遇到的困难。
+title: "[Feedback] First use / 首次使用反馈"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue will be public.** Keep the default title and use only the choices below.
+        Do not include coursework, names, screenshots, files or links.
+
+        **提交后将公开显示。** 请保留默认标题，只选择下方选项。请勿提供作业内容、姓名、截图、文件或链接。
+  - type: dropdown
+    id: task
+    attributes:
+      label: What were you trying to do? / 你想完成什么？
+      options:
+        - Try a fictional example / 试用虚构示例
+        - Check a draft or create a checklist / 检查草稿或创建清单
+        - Create a plan / 制订计划
+        - Review progress / 查看进度
+        - Save or restore work / 保存或恢复作业
+        - Explore the app / 了解应用
+    validations:
+      required: true
+  - type: dropdown
+    id: outcome
+    attributes:
+      label: How did it go? / 结果如何？
+      options:
+        - Completed without difficulty / 顺利完成
+        - Completed with difficulty / 遇到困难后完成
+        - Stopped before finishing / 中途停止
+        - Could not get started / 未能开始
+    validations:
+      required: true
+  - type: dropdown
+    id: obstacle
+    attributes:
+      label: What was the main obstacle? / 主要困难是什么？
+      options:
+        - None / 没有困难
+        - Finding the next step / 找不到下一步
+        - Uploading or pasting text / 上传或粘贴内容
+        - Incorrect dates or word counts / 日期或字数识别错误
+        - Missing or incorrect requirements or weights / 要求或权重缺失或错误
+        - Finding evidence in the draft / 在草稿中定位依据
+        - Understanding or editing results / 理解或修改结果
+        - Saving, exporting or reopening work / 保存、导出或重新打开作业
+        - Accessibility or layout / 无障碍或布局问题
+        - Privacy concerns / 隐私顾虑
+        - Something else / 其他
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before posting / 提交前确认
+      options:
+        - label: I understand this is public and have included no private material. 我已知晓反馈会公开，且未包含私人信息。
+          required: true

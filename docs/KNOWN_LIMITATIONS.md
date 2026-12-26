@@ -10,6 +10,10 @@
   section budgets from the final deadline and overall length. Check both values
   against the brief, especially when labels and quantities sit on different
   lines. It does not add section limits or convert pages into words.
+- In Word, use a regular table with separate headers for criteria and weights.
+  Merged or nested cells, unlabelled columns and tables split across pages
+  can lose their layout. Check each row against the original, including rows
+  where a descriptor mentions a grade boundary.
 - After the final recognised rubric row, the checklist looks for explicit
   submission directions. It may miss indirect wording or mistake a descriptor
   for a direction. Case observations remain separate. Compare the checklist

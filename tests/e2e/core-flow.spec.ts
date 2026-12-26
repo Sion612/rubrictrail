@@ -326,6 +326,25 @@ test("intake separates a closing date and total length from opening and section 
   await expectNoHorizontalOverflow(page);
 });
 
+test("labelled rubric columns ignore descriptor percentages", async ({ page }, testInfo) => {
+  await useNarrowMobileViewport(page, testInfo);
+  await page.getByTestId("file-input").setInputFiles({
+    name: "fictional-table.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from([
+      "Assignment title: Fictional gallery brief",
+      "Criterion | Weight | Description",
+      "Analysis | | Sample quality 60%",
+      "Structure | | Formatting 40%",
+    ].join("\n")),
+  });
+  await expect(page.getByTestId("criterion-name-0")).toHaveValue("Analysis");
+  await expect(page.getByTestId("criterion-name-1")).toHaveValue("Structure");
+  await expect(page.getByTestId("criterion-weight-0")).toHaveValue("");
+  await expect(page.getByTestId("criterion-weight-1")).toHaveValue("");
+  await expectNoHorizontalOverflow(page);
+});
+
 test("real upload can create and persist a source-linked local project", async ({ page }) => {
   await page.getByTestId("file-input").setInputFiles({
     name: "strategy-brief.txt",

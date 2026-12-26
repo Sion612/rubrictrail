@@ -232,7 +232,9 @@ language-specific page.
 3. Review fields found in the included sources and fill anything missing.
 4. Confirm the rubric names and whether the official rubric provides a complete
    percentage breakdown. Complete weighting requires every criterion to have a
-   published percentage and the total to equal 100%.
+   published percentage and the total to equal 100%. For Word tables, use
+   separate labelled columns for criteria and weights. Check merged cells
+   and grade thresholds against the original.
 5. If the breakdown is incomplete, keep any official percentages and leave
    unknown values blank. RubricTrail stores those criteria as `number | null`
    and uses the same neutral planning baseline for every criterion; this is not

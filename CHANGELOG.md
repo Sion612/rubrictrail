@@ -11,6 +11,10 @@ All notable changes will be recorded here. Versions follow Semantic Versioning.
   available for review.
 - Keep section budgets out of the overall word count. When a brief lists
   several sections, check for a separate assignment total.
+- Read weights from labelled rubric columns, including regular Word tables.
+  Keep missing weights blank even when a descriptor contains a percentage.
+- Preserve manual Word line breaks and separate explicitly labelled deliverables
+  into individual checklist items, including those following an upload date.
 
 ## [0.9.1] - 2026-12-26
 

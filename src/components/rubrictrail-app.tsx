@@ -10,7 +10,7 @@ import { PersistenceUnavailableBanner } from "@/components/persistence-unavailab
 import type { TaskFocusRequest } from "@/components/views/action-plan-view";
 import { useI18n, useLocalizedMessages } from "@/components/locale-provider";
 import { BRAND } from "@/lib/brand";
-import type { PlanningDepth } from "@/lib/domain";
+import type { ActionPlan, PlanningDepth } from "@/lib/domain";
 import { SAMPLE_ASSIGNMENT, SAMPLE_DRAFT_TEXT } from "@/lib/sample-data";
 import {
   generateActionPlan,
@@ -18,7 +18,7 @@ import {
   planningDepthFromLegacyTargetGrade,
 } from "@/lib/plan";
 import { runMockDraftCheck } from "@/lib/mock-service";
-import { UPLOADED_READINESS } from "@/lib/readiness";
+import { sampleReadiness, UPLOADED_READINESS } from "@/lib/readiness";
 import {
   appEn,
   appZhCN,
@@ -525,9 +525,11 @@ export interface RubricTrailAppProps {
 
 function sampleStepStates(
   project: PersistedProjectState,
-  completion: number,
+  plan: ActionPlan,
   hasCurrentDraftResult: boolean,
 ) {
+  const { completionPercent: completion } = plan;
+  const { isReady } = sampleReadiness(plan, project.readinessChecks, hasCurrentDraftResult);
   const draftState: WorkflowState = hasCurrentDraftResult
     ? "complete"
     : project.visitedViews.includes("draft")
@@ -542,7 +544,11 @@ function sampleStepStates(
         ? "in_progress"
         : "needs_review",
     draft: draftState,
-    progress: project.visitedViews.includes("progress") ? "in_progress" : "not_started",
+    progress: isReady
+      ? "complete"
+      : project.visitedViews.includes("progress")
+        ? "in_progress"
+        : "not_started",
   } satisfies Record<WorkspaceView, WorkflowState>;
 }
 
@@ -2365,7 +2371,7 @@ export function RubricTrailApp({ workspaceSession }: RubricTrailAppProps) {
 
   const stepStates = uploaded
     ? uploadedStepStates(project, plan.completionPercent)
-    : sampleStepStates(project, plan.completionPercent, currentDraftResult !== null);
+    : sampleStepStates(project, plan, currentDraftResult !== null);
   const evidencePanel = selectedEvidenceId
     ? uploaded
       ? <UploadedEvidencePanel project={uploaded} criterionId={selectedEvidenceId} onClose={() => setSelectedEvidenceId(null)} onSaveManualSourceLocator={saveManualSourceLocator} />

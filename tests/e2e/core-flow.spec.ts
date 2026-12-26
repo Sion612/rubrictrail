@@ -174,6 +174,46 @@ test("sample assignment keeps demo signals distinct from real completion", async
   expect(browserErrors).toEqual([]);
 });
 
+test("sample progress follows the current draft, completed plan and manual checks", async ({ page }) => {
+  await page.getByTestId("try-sample").click();
+  await visibleWorkflowButton(page, "Plan").click();
+  await expect(page.getByTestId("task-p1")).toBeVisible();
+  const tasks = page.locator(".plan-task");
+  const total = await tasks.count();
+  for (let i = 0; i < total; i++) {
+    await tasks.getByRole("checkbox", { checked: false, disabled: false }).first().check();
+  }
+
+  await visibleWorkflowButton(page, "Check").click();
+  await page.getByTestId("run-draft-check").click();
+  await expect(page.getByTestId("draft-results")).toBeVisible();
+
+  const progress = visibleWorkflowButton(page, "Progress");
+  await progress.click();
+  const checks = page.locator(".readiness-checklist").getByRole("checkbox");
+  await expect(checks).toHaveCount(7);
+  await expect(progress).toContainText("In progress");
+  for (const check of await checks.all()) await check.check();
+  await expect(page.getByRole("heading", { name: "Ready for final human review." })).toBeVisible();
+  await expect(progress).toContainText("Confirmed");
+
+  await checks.last().uncheck();
+  await expect(progress).toContainText("In progress");
+  await checks.last().check();
+  await expect(progress).toContainText("Confirmed");
+
+  await visibleWorkflowButton(page, "Plan").click();
+  const finalTask = tasks.last().getByRole("checkbox");
+  await finalTask.uncheck();
+  await expect(progress).toContainText("In progress");
+  await finalTask.check();
+  await expect(progress).toContainText("Confirmed");
+
+  await visibleWorkflowButton(page, "Check").click();
+  await page.getByTestId("draft-text").fill("A revised fictional draft that has not been checked.");
+  await expect(progress).toContainText("In progress");
+});
+
 test("an external same-project write returns an inactive tab to the dashboard rather than silently showing stale data", async ({ page, context }) => {
   await page.getByTestId("try-sample").click();
   await visibleWorkflowButton(page, "Check").click();

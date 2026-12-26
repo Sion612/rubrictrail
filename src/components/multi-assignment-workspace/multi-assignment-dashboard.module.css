@@ -488,7 +488,8 @@
   color: var(--teal-dark);
 }
 .checkRow h2 { font-size: 1.55rem; margin: 0; font-weight: 740; }
-.checkRow > div { border-left: 1px solid var(--line); padding-left: 1.4rem; }
+.checkCopy { border-left: 1px solid var(--line); padding-left: 1.4rem; }
+.checkActions { display: flex; gap: 0.5rem; }
 .checkRow p { font-size: 1rem; margin: 0.3rem 0 0; }
 .local { margin: 1.4rem 0; font-size: 0.95rem; color: var(--muted); flex-wrap: nowrap; }
 .local svg { flex: none; }
@@ -505,6 +506,10 @@
   .taskStatuses {
     grid-column: 2;
   }
+}
+
+@media (min-width: 769px) and (max-width: 960px) {
+  .checkActions { flex-direction: column; }
 }
 
 @media (max-width: 768px) {
@@ -531,9 +536,11 @@
   .checkRow { gap: 0.9rem; padding: 1.2rem; grid-template-columns: auto minmax(0, 1fr); }
   .checkRow h2 { font-size: 1.25rem; }
   .checkRow > svg { height: 2.9rem; width: 2.9rem; padding: 0.65rem; }
-  .checkRow > div { padding: 0; border: 0; }
+  .checkCopy { padding: 0; border: 0; }
   .checkRow p { font-size: 0.94rem; }
-  .checkAction { grid-column: 1 / -1; }
+  .checkActions { grid-column: 1 / -1; }
+  .checkActions button { width: auto; flex: 1 1 auto; padding-inline: 0.4rem; font-size: 0.94rem; }
+  .checkActions .checkAction { gap: 0.25rem; }
   .header {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -598,6 +605,10 @@
   .taskStatuses {
     grid-column: 1;
   }
+}
+
+@media (max-width: 355px) {
+  .checkAction:not(:only-child) svg { display: none; }
 }
 
 @media (max-width: 320px) {

@@ -5,6 +5,7 @@ import type { UploadedAssignmentSummary } from "@/lib/files/parse-assignment-fil
 import type { UploadedProjectDraft } from "@/lib/ui-types";
 
 export interface StandaloneProps {
+  startWithExample?: boolean;
   imported?: {
     summary: UploadedAssignmentSummary;
     edits: UploadedProjectDraft;

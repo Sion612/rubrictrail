@@ -20,6 +20,26 @@ afterEach(() => {
 });
 
 describe("independent draft review", () => {
+  it("protects an example after the first note and clears back to blank inputs", () => {
+    const dirty = vi.fn();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(<StandaloneCheckView startWithExample onDirtyChange={dirty} />);
+    expect(screen.getByText("0 of 2 checked")).toBeVisible();
+    expect(dirty).not.toHaveBeenCalled();
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+
+    fill("Your self-check", "Verify the hand-off.");
+    expect(dirty).toHaveBeenCalledWith(true);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+    fireEvent.click(button("Clear"));
+    expect(screen.getByDisplayValue("Verify the hand-off.")).toBeVisible();
+    confirm.mockReturnValue(true);
+    fireEvent.click(button("Clear"));
+    expect(screen.getByRole("textbox", { name: "Brief or rubric" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Your draft" })).toHaveValue("");
+    expect(dirty).toHaveBeenLastCalledWith(false);
+  });
+
   it("keeps notes, clears decisions and hides stale passages after a draft change", () => {
     render(<StandaloneCheckView />);
     fireEvent.click(button("Use example"));

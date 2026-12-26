@@ -15,6 +15,7 @@ import { useLocalizedMessages } from "@/components/locale-provider";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import {
   MultiAssignmentDashboard,
+  type DraftCheckEntry,
   type NewAssignmentMethod,
 } from "@/components/multi-assignment-workspace/multi-assignment-dashboard";
 import {
@@ -89,7 +90,7 @@ export function MultiAssignmentWorkspaceShell({
 }: MultiAssignmentWorkspaceShellProps) {
   const messages = useLocalizedMessages(shellEn, shellZhCN);
   const review = useLocalizedMessages(reviewEn, reviewZhCN);
-  const [checkingDraft, setCheckingDraft] = useState(false);
+  const [checkingDraft, setCheckingDraft] = useState<DraftCheckEntry | null>(null);
   const [unsaved, setUnsaved] = useState(false);
   const [internalSelectedProjectId, setInternalSelectedProjectId] = useState<string | null>(
     initialSelectedProjectId,
@@ -129,7 +130,8 @@ export function MultiAssignmentWorkspaceShell({
   useEffect(() => {
     const previous = previousDetailRef.current;
     previousDetailRef.current = activeDetailKey;
-    if (activeDetailKey !== previous) {
+    // The example focuses its checklist below the editors, even on a warm load.
+    if (activeDetailKey !== previous && checkingDraft !== "example") {
       shellRef.current?.scrollIntoView?.({ block: "start" });
     }
     if (activeDetailKey !== null) {
@@ -140,7 +142,7 @@ export function MultiAssignmentWorkspaceShell({
       );
       heading?.focus({ preventScroll: true });
     }
-  }, [activeDetailKey]);
+  }, [activeDetailKey, checkingDraft]);
 
   useEffect(() => {
     const projectId = pendingPreferenceRef.current;
@@ -197,7 +199,7 @@ export function MultiAssignmentWorkspaceShell({
     if (unsaved && !window.confirm(creationMethod ? messages.leaveIntake : review.leave)) return;
     setUnsaved(false);
     if (checkingDraft) {
-      setCheckingDraft(false);
+      setCheckingDraft(null);
       return;
     }
     pendingPreferenceRef.current = null;
@@ -241,7 +243,7 @@ export function MultiAssignmentWorkspaceShell({
       ) : null}
 
       {checkingDraft ? (
-        <StandaloneCheck onDirtyChange={setUnsaved} />
+        <StandaloneCheck startWithExample={checkingDraft === "example"} onDirtyChange={setUnsaved} />
       ) : selectedProject && !creationMethod && projectHasHeading ? (
         renderAssignment(selectedProject)
       ) : selectedProject || creationMethod ? (
@@ -265,7 +267,7 @@ export function MultiAssignmentWorkspaceShell({
           currentDate={currentDate}
           onOpenAssignment={openAssignment}
           onNewAssignment={onNewAssignment}
-          onStartCheck={() => setCheckingDraft(true)}
+          onStartCheck={setCheckingDraft}
         />
       )}
     </div>

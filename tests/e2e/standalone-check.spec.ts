@@ -29,6 +29,40 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("heading", { name: "My assignments" })).toBeVisible();
 });
 
+test("the empty dashboard opens a fictional draft directly without deciding or saving anything", async ({ page }) => {
+  for (const zh of [false, true]) {
+    if (zh) await workspaceLanguageSwitcher(page).selectOption("zh-CN");
+    const shortcut = button(page, zh ? "核对虚构草稿" : "Try a fictional draft");
+    await expect(shortcut).toBeInViewport();
+    await shortcut.press("Enter");
+    await expect(page.locator("#review-heading")).toBeFocused();
+    await expect(page.locator("#review-heading")).toBeInViewport();
+    const example = zh ? "流程图" : "process map";
+    await expect(draft(page)).toHaveValue(new RegExp(example));
+    const checks = page.getByRole("checkbox");
+    await expect(checks).toHaveCount(2);
+    await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(0);
+    await expectTransient(page, example);
+    await expectNoHorizontalOverflow(page);
+    const home = button(page, zh ? "全部作业" : "All assignments");
+    if (zh) {
+      for (const check of await checks.all()) await check.check();
+      await expect(page.getByText("已核对 2 / 2 项")).toBeVisible();
+      page.once("dialog", (dialog) => dialog.dismiss());
+      await home.click();
+      await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(2);
+      page.once("dialog", (dialog) => dialog.accept());
+    }
+    await home.click();
+    await expect(shortcut).toBeVisible();
+    await expectTransient(page, example);
+    await expectNoHorizontalOverflow(page);
+  }
+  await button(page, "开始检查").click();
+  await expect(draft(page)).toHaveValue("");
+  await expect(page.locator("#review-source")).toHaveValue("");
+});
+
 test("a rubric followed by submission instructions retains all four checks in the export", async ({ page }) => {
   await button(page, "Start check").click();
   await page.locator("#review-source").fill(
@@ -361,6 +395,7 @@ test("sample, restore, project steps and workspace operations remain reachable a
   await expect(popup).toBeHidden();
   await returnToAssignments(page);
   await expect(button(page, "Start check")).toBeInViewport();
+  await expect(button(page, "Try a fictional draft")).toHaveCount(0);
   await button(page, "Start check").click();
   await expect(page.locator("#check-title")).toBeFocused();
   await returnToAssignments(page);

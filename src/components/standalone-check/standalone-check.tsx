@@ -73,22 +73,32 @@ function selectDraftPassage(field: HTMLTextAreaElement, start: number, end: numb
   }
 }
 
-export function StandaloneCheckView({ imported, onBack, onDirtyChange }: StandaloneProps) {
+function focusChecklist() {
+  const target = document.getElementById("review-heading");
+  target?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: "start" });
+}
+
+export function StandaloneCheckView({ imported, onBack, onDirtyChange, startWithExample = false }: StandaloneProps) {
   const m = useLocalizedMessages(reviewEn, reviewZhCN);
   const intake = useLocalizedMessages(intakeEn, intakeZhCN);
+  const openExample = startWithExample && !imported;
+  const [pristineExample, setPristineExample] = useState(openExample);
   const [importedList] = useState(() => imported ? checklistFromSummary(imported.summary, imported.edits) : null);
   const lockedSource = Boolean(importedList?.items.length);
   const [located, setLocated] = useState<number | null>(null);
   const [source, setSource] = useState<TextInput>(() => ({
-    text: importedList ? importedList.items.map((item) =>
+    text: openExample ? m.exampleBrief : importedList ? importedList.items.map((item) =>
       item.name + (item.pointLabel ? " · " + item.pointLabel : "") + (item.weight === null ? "" : " · " + item.weight + "%"),
     ).join("\n") : "",
     ocr: imported?.ocr,
     omitted: imported?.omitted,
     summary: imported?.summary,
   }));
-  const [draft, setDraft] = useState<TextInput>({ text: "" });
-  const [active, setActive] = useState<ActiveCheck | null>(null);
+  const [draft, setDraft] = useState<TextInput>({ text: openExample ? m.exampleDraft : "" });
+  const [active, setActive] = useState<ActiveCheck | null>(() => openExample ? {
+    source, draft: draft.text, list: pastedChecklist(source.text), version: 1,
+  } : null);
   const [reading, setReading] = useState<Side | null>(null);
   const [problem, setProblem] = useState<FileProblem | null>(null);
   const [progress, setProgress] = useState<AssignmentImageOcrProgress | null>(null);
@@ -104,18 +114,20 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
   const hasSourceChange = active && (source.text !== active.source.text || source.summary !== active.source.summary);
   const stale = hasSourceChange || (active && draft.text !== active.draft);
   const hasInput = Boolean((!lockedSource && source.text) || draft.text);
-  const hasContent = Boolean(hasInput || active);
+  const hasContent = !pristineExample && Boolean(hasInput || active);
 
   // Focus before the lazy view paints. A later effect can steal the first keystroke.
   useLayoutEffect(() => {
     mounted.current = true;
     const title = heading.current;
-    if (title && !title.closest("section")?.contains(document.activeElement)) {
+    if (openExample) {
+      focusChecklist();
+    } else if (title && !title.closest("section")?.contains(document.activeElement)) {
       title.focus({ preventScroll: true });
       window.scrollTo({ top: 0, behavior: "instant" });
     }
     return () => { mounted.current = false; };
-  }, []);
+  }, [openExample]);
 
   useEffect(() => {
     if (!hasContent) return;
@@ -127,13 +139,18 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
     return () => window.removeEventListener("beforeunload", confirmClose);
   }, [hasContent]);
 
+  function markDirty() {
+    setPristineExample(false);
+    onDirtyChange?.(true);
+  }
+
   function replace(side: Side, data: TextInput) {
     setError(null);
     setProblem(null);
     setLocated(null);
     if (side === "source") setSource(data);
     else setDraft(data);
-    onDirtyChange?.(true);
+    markDirty();
   }
 
   function clear() {
@@ -214,11 +231,7 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
       draft: draft.text,
       version: (active?.version ?? 0) + (reuse ? 0 : 1),
     });
-    requestAnimationFrame(() => {
-      const target = document.getElementById("review-heading");
-      target?.focus({ preventScroll: true });
-      target?.scrollIntoView({ block: "start" });
-    });
+    requestAnimationFrame(focusChecklist);
   }
 
   function editor(side: Side) {
@@ -367,7 +380,7 @@ export function StandaloneCheckView({ imported, onBack, onDirtyChange }: Standal
             review={active.list}
             draft={active.draft}
             omitted={active.source.omitted ?? 0}
-            markDirty={() => { changed.current = true; onDirtyChange?.(true); }}
+            markDirty={() => { changed.current = true; markDirty(); }}
             locate={({ start, end }, id) => {
               setLocated(id);
               const field = draftRef.current;

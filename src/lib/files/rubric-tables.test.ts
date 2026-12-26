@@ -44,6 +44,48 @@ describe("explicit rubric table columns", () => {
     expect(summarize(text).rubric.criteria).toMatchObject([{ name: "Analysis", weight: null, pointLabel: "30 marks" }]);
   });
 
+  it.each([
+    "Weight\tCriterion\n60%\tAnalysis\n40%\tStructure",
+    "权重\t评分项\n６０％\tAnalysis\n４０％\tStructure",
+    "Criterion\tDescriptor\tWeight\nAnalysis\t90–100%\t60%\nStructure\t\t40%",
+    "| Weight | Description | Criterion |\n| -- | -- | -- |\n| 60% | 80–100% | Analysis |\n| 40% | | Structure |",
+    "说明\t评分项\t权重\n优秀 80–100%\tAnalysis\t60%\n一般 50–60%\tStructure\t40%",
+    "No. | Criterion | Description | Weight\n1 | Analysis | 80% | 60%\n2 | Structure | 90% | 40%",
+    "Criterion | Weight\nAnalysis | 60%\nWeight\tCriterion\n40%\tStructure",
+  ])("uses both named columns in the declared order for %s", (text) => {
+    const { rubric } = summarize(text);
+    expect(rubric.criteria.map(({ name, weight }) => [name, weight]))
+      .toEqual([["Analysis", 60], ["Structure", 40]]);
+    expect(rubric.status).toBe("complete");
+  });
+
+  it("keeps an empty leading cell and skips a row without a criterion", () => {
+    const text = "Weight\tCriterion\tDescription\n\tAnalysis\t75%\n40%\t\tOther text";
+    expect(summarize(text).rubric.criteria).toMatchObject([{ name: "Analysis", weight: null }]);
+  });
+
+  it("ignores repeated criterion columns and resets when a new table starts", () => {
+    const text = "Criterion | Criterion | Weight\nAnalysis | Structure | 90%\n权重\t评分项\n10%\t论证";
+    expect(summarize(text).rubric.criteria).toMatchObject([{ name: "论证", weight: 10 }]);
+  });
+
+  it("does not carry a column layout onto another PDF page", async () => {
+    const first = "Weight | Description | Criterion\n60% | 80–100% | Analysis";
+    const second = "40% | 70–89% | Structure";
+    const text = first + "\n" + second;
+    const parsed = await parseAssignmentFiles([new File([text], "rubric.txt")]);
+    const summary = summarize({
+      ...parsed,
+      sources: [{
+        ...parsed.sources[0], kind: "pdf", pageCount: 2, pages: [
+          { pageNumber: 1, text: first, startOffset: 0, endOffset: first.length },
+          { pageNumber: 2, text: second, startOffset: first.length + 1, endOffset: text.length },
+        ],
+      }],
+    });
+    expect(summary.rubric.criteria).toMatchObject([{ name: "Analysis", weight: 60, evidence: { page: 1 } }]);
+  });
+
   it("does not apply the header to a separate file or infer a weight column without a heading", async () => {
     const parsed = await parseAssignmentFiles([
       new File(["Criterion | Weight | Description\nAnalysis | 60% | 80–100%"], "brief.txt"),

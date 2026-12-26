@@ -47,11 +47,17 @@ export function rubricColumns(value: string) {
   const separator = value.includes("\t") ? "\t" : "|";
   if (!value.includes(separator)) return null;
   const cells = tableCells(value, separator);
-  if (!/^(?:(?:(?:assessment|marking)\s+)?(?:criterion|criteria)|评分项(?:目)?|评分标准|评估项目)$/iu.test(cells[0])) return null;
+  const names = cells.flatMap((cell, index) =>
+    /^(?:(?:(?:assessment|marking)\s+)?(?:criterion|criteria)|评分项(?:目)?|评分标准|评估项目)$/iu.test(cell) ? [index] : []);
+  if (!names.length) return null;
   const weights = cells.flatMap((cell, index) =>
     /^(?:weight(?:ing)?|权重|比重)(?:\s*[（(][%％][）)])?$/iu.test(cell) ? [index] : []);
   if (!weights.length) return null;
-  return { separator, width: cells.length, weightIndex: weights.length === 1 ? weights[0] : null };
+  return {
+    separator, width: cells.length,
+    nameIndex: names.length === 1 ? names[0] : null,
+    weightIndex: weights.length === 1 ? weights[0] : null,
+  };
 }
 
 export function tableCriterion(value: string, columns: NonNullable<ReturnType<typeof rubricColumns>>) {
@@ -59,9 +65,10 @@ export function tableCriterion(value: string, columns: NonNullable<ReturnType<ty
   // if the weight is absent, ambiguous or outside the expected table shape.
   const cells = tableCells(value, columns.separator);
   if (cells.length === columns.width + 1 && /^\d{1,2}[.)]?$/u.test(cells[0])) cells.shift();
-  const name = bareCriterionName(cells[0]);
+  if (columns.nameIndex === null || cells.length > columns.width) return null;
+  const name = bareCriterionName(cells[columns.nameIndex] ?? "");
   if (!name || /^(?:优秀|良好|及格|不及格|中等|满分)$/u.test(name)) return null;
-  const cell = cells.length <= columns.width && columns.weightIndex !== null ? cells[columns.weightIndex] : undefined;
+  const cell = columns.weightIndex !== null ? cells[columns.weightIndex] : undefined;
   if (cell && isWeightCell(cell)) return { name, weight: parseExplicitWeight(normalizeNumbers(cell)) };
   const points = cell ? parsePointCriterionLine(name + " " + cell) : null;
   return points?.name === name ? points : { name, weight: null };

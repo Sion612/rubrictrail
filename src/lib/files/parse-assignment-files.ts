@@ -1,3 +1,4 @@
+import { extractDocxText } from "@/lib/files/docx-text";
 import { bareCriterionName, cleanHeading, flattenedTableCriterion, hasWeightHeader, isWeightCell, parsePointCriterionLine, parseRubricCriterionLine, rubricColumns, rubricHeading, tableCriterion } from "@/lib/files/rubric-lines";
 import { structuredLines, type TextLine } from "@/lib/files/structured-lines";
 import { INSTRUCTION, INSTRUCTION_HEADING, instructionLines } from "@/lib/files/requirements";
@@ -261,17 +262,6 @@ interface PdfModuleLike {
     useSystemFonts: boolean;
   }): PdfLoadingTaskLike;
   GlobalWorkerOptions?: { workerSrc: string };
-}
-
-interface MammothModuleLike {
-  extractRawText?: (options: {
-    arrayBuffer: ArrayBuffer;
-  }) => Promise<{ value: string }>;
-  default?: {
-    extractRawText?: (options: {
-      arrayBuffer: ArrayBuffer;
-    }) => Promise<{ value: string }>;
-  };
 }
 
 const MIME_KIND_MAP: Readonly<Record<string, AssignmentFileKind>> = {
@@ -956,25 +946,17 @@ async function parseDocxFile(
   file: File,
   limits: RemainingExtractionLimits,
 ): Promise<LocallyParsedFile> {
-  let mammoth: MammothModuleLike;
+  let convert: typeof import("mammoth").convertToHtml;
   try {
-    mammoth = (await import("mammoth")) as unknown as MammothModuleLike;
+    const mammoth = await import("mammoth");
+    convert = mammoth.convertToHtml ?? mammoth.default?.convertToHtml;
+    if (typeof convert !== "function") throw new Error("Missing DOCX converter.");
   } catch (error) {
     throw parserUnavailableError(file, "DOCX", error);
   }
-  const extractRawText =
-    mammoth.extractRawText ?? mammoth.default?.extractRawText;
-  if (!extractRawText) {
-    throw parserUnavailableError(
-      file,
-      "DOCX",
-      new Error("The DOCX parser did not expose extractRawText."),
-    );
-  }
 
   try {
-    const result = await extractRawText({ arrayBuffer: await file.arrayBuffer() });
-    const text = normalizeExtractedText(result.value);
+    const text = normalizeExtractedText(await extractDocxText(await file.arrayBuffer(), convert));
     ensureTextWasExtracted(text, file, "EMPTY_FILE");
     const metrics = extractedTextMetrics(text, file, limits);
     return { text, ...metrics, pageCount: null, pages: [] };

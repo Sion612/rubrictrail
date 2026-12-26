@@ -4,6 +4,12 @@ All notable changes will be recorded here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the backup menu clear of its trigger on narrow screens. Close the
+  backup and community menus when keyboard focus leaves them, and skip
+  the hidden file input when tabbing past Restore.
+
 ## [0.9.0] - 2026-12-25
 
 ### Added

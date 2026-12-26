@@ -508,6 +508,43 @@ test("partial published weights remain recorded without weighting the plan", asy
   expect(browserErrors).toEqual([]);
 });
 
+test("keyboard users can leave workspace menus without obscuring the next control", async ({ page }, testInfo) => {
+  await useNarrowMobileViewport(page, testInfo);
+  await page.getByTestId("try-sample").click();
+  await expect(page.locator("#workspace-main")).toBeFocused();
+
+  const backup = page.getByLabel("Project backup options");
+  await backup.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: /Download backup/ })).toBeFocused();
+  await page.keyboard.press("Tab");
+  const restore = page.getByRole("button", { name: /Restore backup/ });
+  await expect(restore).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Reset local project" })).toBeFocused();
+  await expect(restore).toBeHidden();
+
+  await page.keyboard.press("Shift+Tab");
+  await expect(backup).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(restore).toBeVisible();
+  await backup.click({ trial: true });
+  await page.keyboard.press("Escape");
+  await expect(backup).toBeFocused();
+  await expect(restore).toBeHidden();
+
+  const community = page.getByLabel("Open-source project links");
+  await community.press("Enter");
+  const firstLink = page.locator(".workspace-community-menu").getByRole("link").first();
+  await page.keyboard.press("Tab");
+  await expect(firstLink).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(community).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(firstLink).toBeHidden();
+  await expect(page.locator('[data-testid$="open-project-tracker"]:visible')).toBeFocused();
+});
+
 test("a versioned project backup can leave and safely restore the browser", async ({ page }) => {
   await page.getByTestId("file-input").setInputFiles({
     name: "strategy-brief.txt",

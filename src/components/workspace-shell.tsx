@@ -138,10 +138,10 @@ export function WorkspaceShell({
     template.replace("{count}", formatNumber(count));
 
   useEffect(() => {
-    function handleDetailsMenuDismiss(event: PointerEvent | KeyboardEvent) {
+    function handleDetailsMenuDismiss(event: PointerEvent | KeyboardEvent | FocusEvent) {
       const menus = [backupMenuRef.current, communityMenuRef.current];
-      if (event.type === "keydown") {
-        if ((event as KeyboardEvent).key !== "Escape") return;
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== "Escape") return;
         for (const menu of menus) {
           if (menu?.open) closeDetailsMenu(menu, true);
         }
@@ -155,9 +155,11 @@ export function WorkspaceShell({
     }
 
     document.addEventListener("pointerdown", handleDetailsMenuDismiss);
+    document.addEventListener("focusin", handleDetailsMenuDismiss);
     document.addEventListener("keydown", handleDetailsMenuDismiss);
     return () => {
       document.removeEventListener("pointerdown", handleDetailsMenuDismiss);
+      document.removeEventListener("focusin", handleDetailsMenuDismiss);
       document.removeEventListener("keydown", handleDetailsMenuDismiss);
     };
   }, []);
@@ -248,7 +250,7 @@ export function WorkspaceShell({
               </button>
               <input
                 ref={backupInputRef}
-                className="visually-hidden"
+                hidden
                 type="file"
                 accept=".rubrictrail.json,.json,application/json"
                 aria-label={messages.chooseBackup}

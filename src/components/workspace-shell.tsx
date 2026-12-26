@@ -22,6 +22,7 @@ import { useI18n, useLocalizedMessages } from "@/components/locale-provider";
 import { BRAND } from "@/lib/brand";
 import { workspaceEn, workspaceZhCN } from "@/lib/i18n/messages/workspace";
 import { trackerEn, trackerZhCN } from "@/lib/i18n/messages/tracker";
+import { courseLabel, localizeSystemText } from "@/lib/i18n/messages/views";
 import type { ProjectTrackerSummary } from "@/lib/project-tracker";
 import type { WorkflowState, WorkspaceView } from "@/lib/ui-types";
 
@@ -34,6 +35,7 @@ export interface WorkspaceProjectMeta {
 }
 
 interface WorkspaceShellProps {
+  embedded?: boolean;
   view: WorkspaceView;
   onNavigate: (view: WorkspaceView) => void;
   onReset: () => void;
@@ -83,6 +85,7 @@ function closeDetailsMenu(
 }
 
 export function WorkspaceShell({
+  embedded = false,
   view,
   onNavigate,
   onReset,
@@ -100,7 +103,7 @@ export function WorkspaceShell({
 }: WorkspaceShellProps) {
   const messages = useLocalizedMessages(workspaceEn, workspaceZhCN);
   const trackerMessages = useLocalizedMessages(trackerEn, trackerZhCN);
-  const { formatDate, formatNumber } = useI18n();
+  const { locale, formatDate, formatNumber } = useI18n();
   const backupInputRef = useRef<HTMLInputElement>(null);
   const backupMenuRef = useRef<HTMLDetailsElement>(null);
   const communityMenuRef = useRef<HTMLDetailsElement>(null);
@@ -118,7 +121,7 @@ export function WorkspaceShell({
     year: "numeric",
   });
   const nextTaskTitle = activeTrackerSummary.nextTask
-    ? activeTrackerSummary.nextTask.title
+    ? localizeSystemText(activeTrackerSummary.nextTask.title, locale)
     : trackerMessages.allComplete;
   const nextTaskDate = activeTrackerSummary.nextTask
     ? formatDate(new Date(`${activeTrackerSummary.nextTask.dueDate}T12:00:00`), {
@@ -168,24 +171,28 @@ export function WorkspaceShell({
   }
 
   return (
-    <div className="app-shell">
+    <div className={embedded ? "app-shell project-embedded" : "app-shell"}>
       <a className="skip-link" href="#workspace-main">{messages.skipToMain}</a>
       <header className="app-header">
-        <button
-          className="brand-lockup brand-button"
-          type="button"
-          aria-label={messages.openProjectBrief.replace("{brand}", BRAND.name)}
-          onClick={() => onNavigate("overview")}
-        >
-          <span className="brand-mark" aria-hidden="true"><Route /></span>
-          <span>{BRAND.name}</span>
-        </button>
+        {!embedded ? (
+          <button
+            className="brand-lockup brand-button"
+            type="button"
+            aria-label={messages.openProjectBrief.replace("{brand}", BRAND.name)}
+            onClick={() => onNavigate("overview")}
+          >
+            <span className="brand-mark" aria-hidden="true"><Route /></span>
+            <span>{BRAND.name}</span>
+          </button>
+        ) : null}
         <div className="project-identity">
-          <span>{project.course}</span>
-          <strong>{project.title}</strong>
+          <span>{courseLabel(project.course, locale)}</span>
+          {embedded && view !== "overview"
+            ? <h1 tabIndex={-1}>{project.title}</h1>
+            : <strong>{project.title}</strong>}
         </div>
         <div className="header-actions">
-          <LanguageSwitcher compact />
+          {!embedded ? <LanguageSwitcher compact /> : null}
           <span className="due-label"><span>{messages.due}</span> {dueDate}</span>
           {project.mode === "sample" ? (
             <button
@@ -264,6 +271,7 @@ export function WorkspaceShell({
             key={item.id}
             className={`${view === item.id ? "is-active " : ""}state-${stepStates[item.id]}`}
             aria-current={view === item.id ? "step" : undefined}
+            title={messages[STATE_LABEL[stepStates[item.id]]]}
             onClick={() => onNavigate(item.id)}
           >
             <span>{stepStates[item.id] === "complete" ? <Check aria-hidden="true" /> : index + 1}</span>
@@ -350,11 +358,10 @@ export function WorkspaceShell({
         </div>
       </aside>
 
-      <main className="workspace-main" id="workspace-main" tabIndex={-1}>
+      <div className="workspace-main" id="workspace-main" role={embedded ? "region" : "main"} aria-label={project.title} tabIndex={-1}>
         <div className="workspace-context-line">
           <FileSearch aria-hidden="true" />
-          <strong>{project.title}</strong>
-          <span>·</span>
+          {!embedded ? <><strong>{project.title}</strong><span>·</span></> : null}
           <span>{messages.due} {dueDate}</span>
           <span>·</span>
           <span>{messages.wordCount.replace("{count}", formatNumber(project.wordCount))}</span>
@@ -379,7 +386,7 @@ export function WorkspaceShell({
           <small>{project.mode === "sample" ? messages.sampleProject : messages.localProject}</small>
         </div>
         {children}
-      </main>
+      </div>
       {evidencePanel}
     </div>
   );

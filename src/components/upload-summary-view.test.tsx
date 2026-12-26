@@ -42,6 +42,27 @@ afterEach(() => {
 });
 
 describe("UploadSummaryView rubric weighting", () => {
+  it("keeps the preview editable after a failed save and prevents duplicate creation", async () => {
+    const pending = Promise.withResolvers<boolean>();
+    const save = vi.fn().mockReturnValueOnce(pending.promise).mockResolvedValue(false);
+    render(<UploadSummaryView result={completeUpload()} onBack={vi.fn()} onCreateProject={save} />);
+    const create = screen.getByTestId("create-project");
+    fireEvent.click(create);
+    expect(create).toBeDisabled();
+    expect(screen.getByTestId("check-before-planning")).toBeDisabled();
+    const form = create.closest("form");
+    if (!form) throw new Error("Missing assignment form");
+    fireEvent.submit(form);
+    expect(save).toHaveBeenCalledOnce();
+    pending.resolve(false);
+    expect(await screen.findByText(/Could not create the assignment/)).toBeVisible();
+    expect(screen.getByTestId("criterion-name-0")).toHaveValue("Analysis");
+    expect(create).toBeEnabled();
+    fireEvent.click(create);
+    await waitFor(() => expect(create).toBeEnabled());
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
   it("uses the spanning evidence wrapper for extracted, OCR and missing evidence", () => {
     const result = completeUpload();
     result.summary.rubric.criteria[1].evidence = {

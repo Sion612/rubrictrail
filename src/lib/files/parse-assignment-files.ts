@@ -1,3 +1,9 @@
+import { bareCriterionName, cleanHeading, flattenedTableCriterion, hasWeightHeader, isWeightCell, parsePointCriterionLine, parseRubricCriterionLine, rubricHeading } from "@/lib/files/rubric-lines";
+import { structuredLines, type TextLine } from "@/lib/files/structured-lines";
+import { INSTRUCTION, INSTRUCTION_HEADING, instructionLines } from "@/lib/files/requirements";
+import { compactHan, fieldText, normalizeNumbers, withoutBullet } from "@/lib/files/text-matching";
+import { deadlineMatches, isDeadlineTime, normalizeDateForInput } from "@/lib/files/deadlines";
+
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 const MAX_FILE_COUNT = 10;
 const MAX_TOTAL_FILE_SIZE_BYTES = 25 * 1024 * 1024;
@@ -170,6 +176,8 @@ export interface UploadedSummaryField<T> {
 
 export interface UploadedRubricCriterion {
   name: string;
+  /** Intake only. Keep marks out of the percentage and saved-project fields. */
+  pointLabel?: string;
   /** Null means the source did not explicitly state a weight. */
   weight: number | null;
   evidence: UploadedSourceEvidence;
@@ -183,7 +191,20 @@ export interface UploadedRubricSummary {
   message: string;
 }
 
+export interface DeadlineCandidate {
+  raw: string;
+  /** Null for ambiguous or impossible dates. Always preserve the source line. */
+  iso: string | null;
+  needsConfirmation?: boolean;
+  evidence: UploadedSourceEvidence;
+}
+
 export interface UploadedAssignmentSummary {
+  /** Intake-only. No full source or deadline candidates are saved with a project. */
+  deadlineCandidates?: DeadlineCandidate[];
+  instructions?: UploadedSourceEvidence[];
+  reviewCandidates?: UploadedRubricCriterion[];
+  instructionsTruncated?: boolean;
   status: "complete" | "incomplete";
   title: UploadedSummaryField<string>;
   dueDate: UploadedSummaryField<string>;
@@ -251,13 +272,6 @@ interface MammothModuleLike {
       arrayBuffer: ArrayBuffer;
     }) => Promise<{ value: string }>;
   };
-}
-
-interface TextLine {
-  raw: string;
-  trimmed: string;
-  startOffset: number;
-  endOffset: number;
 }
 
 const MIME_KIND_MAP: Readonly<Record<string, AssignmentFileKind>> = {
@@ -431,17 +445,14 @@ class ImageOcrBatch {
   }
 }
 
-const DATE_PATTERN =
-  /\b(?:\d{4}[/-]\d{1,2}[/-]\d{1,2}|\d{1,2}(?:st|nd|rd|th)?\s+(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{4}|(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\.?\s+\d{1,2}(?:st|nd|rd|th)?(?:,\s*|\s+)\d{4}|\d{1,2}[/-]\d{1,2}[/-]\d{2,4})\b/i;
-
 const CITATION_STYLE_PATTERN =
-  /\b(?:APA(?:\s+(?:6|6th|7|7th)(?:\s+edition)?)?|Harvard|Chicago|MLA|IEEE|OSCOLA|Vancouver)\b/i;
+  /\b(?:APA(?:\s*(?:6|6th|7|7th)(?:\s+edition)?)?|Harvard(?!\s+(?:Business School|University|Business Review))|Chicago|MLA|IEEE|OSCOLA|Vancouver|GB\/T\s*7714(?:-\d{4})?)\b/giu;
 
 const RUBRIC_HEADING_PATTERN =
-  /^(?:(?:assessment|grading|marking)\s+)?(?:rubric|criteria)(?:\s+(?:and|&)\s+weightings?)?\s*:?$/i;
+  /^(?:.{1,160}\s+[-–—|:]\s+)?(?:(?:(?:assessment|grading|marking|evaluation)\s+)?(?:rubric|criteria)(?:\s+(?:and|&)\s+weightings?)?|(?:criterion|criteria)\s*[|\t]\s*weight(?:ing)?(?:\s*\(%\))?(?:\s*[|\t]\s*(?:description|descriptor))?|(?:考核|评分|评估|打分)(?:标准|细则|项目|依据|量表))\s*(?:[（(]\s*(?:总分\s*|满分\s*)?[\d０-９]{1,3}\s*(?:分|marks?|points?|pts?)\s*[）)])?\s*[:：]?$/iu;
 
 const RUBRIC_END_HEADING_PATTERN =
-  /^(?:submission requirements?|deadline|due date|academic integrity|referenc(?:e|es|ing)|bibliography|appendix|learning outcomes?|assignment task|deliverables?)\s*:?$/i;
+  /^(?:submission requirements?|deadline|due date|academic integrity|referenc(?:e|es|ing)|bibliography|appendix|learning outcomes?|assignment task|deliverables?|case (?:data|pack)|penalties|案例数据|评分扣分|提交要求|截止日期|学术诚信|参考文献|附录|作业要求)\s*[:：]?$/iu;
 
 const RECOVERABLE_PER_FILE_ERROR_CODES = new Set<AssignmentFileErrorCode>([
   "UNSUPPORTED_FILE_TYPE",
@@ -754,6 +765,7 @@ function safeDisplayFileName(value: string, inputIndex: number): string {
  */
 export function buildUploadedAssignmentSummary(
   input: ParsedAssignmentFiles | string,
+  options: { rubricSourceId?: string } = {},
 ): UploadedAssignmentSummary {
   if (
     typeof input === "string" &&
@@ -768,13 +780,26 @@ export function buildUploadedAssignmentSummary(
     lines: MAX_EXTRACTED_TEXT_LINES,
     words: MAX_EXTRACTED_TEXT_WORDS,
   });
-  const lines = toTextLines(text);
+  const originalLines = toTextLines(text);
+  const lines = structuredLines(originalLines, RUBRIC_HEADING_PATTERN);
 
   const title = extractTitle(lines, sources);
-  const dueDate = extractDueDate(lines, sources);
-  const wordCount = extractWordCount(lines, sources);
-  const citationStyle = extractCitationStyle(lines, sources);
-  const rubric = extractRubric(lines, sources);
+  const deadlineCandidates = extractDeadlines(originalLines, sources);
+  const first = deadlineCandidates[0];
+  const dueDate: UploadedSummaryField<string> =
+    first?.iso && deadlineCandidates.length < 6 &&
+      deadlineCandidates.every((item) => item.iso === first.iso && !item.needsConfirmation)
+      ? { status: "found", value: first.raw, raw: first.raw, evidence: first.evidence }
+      : missingField();
+  const wordCount = extractWordCount(originalLines, sources);
+  const citationStyle = extractCitationStyle(originalLines, sources);
+  const rubric = extractRubric(lines, sources, text, options.rubricSourceId);
+  const { instructions, candidates } = instructionLines(
+    lines,
+    new Set(sources.map((source) => source.startOffset)),
+    rubric.criteria.map(({ evidence }) => evidence),
+    RUBRIC_HEADING_PATTERN,
+  );
   const warnings: string[] = [];
 
   if (title.status === "missing") {
@@ -785,7 +810,9 @@ export function buildUploadedAssignmentSummary(
     );
   }
   if (dueDate.status === "missing") {
-    warnings.push("Due date was not found; add it before relying on the plan.");
+    warnings.push(deadlineCandidates.length
+      ? "Check the deadline against the source and choose a date."
+      : "Due date was not found; add it before relying on the plan.");
   }
   if (wordCount.status === "missing") {
     warnings.push("Word count was not found in the uploaded text.");
@@ -805,6 +832,12 @@ export function buildUploadedAssignmentSummary(
     status: allFieldsFound && rubric.status === "complete" ? "complete" : "incomplete",
     title,
     dueDate,
+    deadlineCandidates,
+    instructions: instructions.slice(0, 50).map((line) => evidenceForLine(line, sources)),
+    reviewCandidates: candidates.slice(0, 50).map(({ line, ...item }) => ({
+      ...item, evidence: evidenceForLine(line, sources),
+    })),
+    instructionsTruncated: instructions.length + candidates.length > 50,
     wordCount,
     citationStyle,
     rubric,
@@ -1210,7 +1243,7 @@ function normalizeExtractedText(value: string): string {
     .replace(/^\uFEFF/, "")
     .replace(/\u0000/g, "")
     .replace(/\r\n?/g, "\n")
-    .replace(/[\t ]+\n/g, "\n")
+    .replace(/(?<![\t ])[\t ]+\n/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -1282,56 +1315,83 @@ function toTextLines(text: string): TextLine[] {
   return lines;
 }
 
+function isImageText(line: TextLine, sources: ParsedAssignmentSource[]) {
+  return sources.some((source) => source.origin === "ocr" &&
+    line.startOffset >= source.startOffset && line.startOffset < source.endOffset);
+}
+
 function extractTitle(
   lines: TextLine[],
   sources: ParsedAssignmentSource[],
 ): UploadedSummaryField<string> {
   const labelledPatterns = [
+    /^(?:作业名称|作业标题|作业题目|报告题目|论文题目|标题|题目)\s*[:：—-]\s*(.{2,160})$/u,
     /^(?:assignment|assessment|report|case study)\s*(?:title|task|brief)?\s*[:\-–—]\s*(.{3,160})$/i,
     /^(?:title|task)\s*[:\-–—]\s*(.{3,160})$/i,
   ];
 
   for (const line of lines.slice(0, 40)) {
+    const field = fieldText(line.trimmed, isImageText(line, sources));
     for (const pattern of labelledPatterns) {
-      const match = line.trimmed.match(pattern);
+      const match = field.text.match(pattern);
       if (match?.[1]) {
         const value = cleanInlineValue(match[1]);
-        return foundField(value, match[1], line, sources);
+        const { raw } = field.originalRange(field.text.length - match[1].length, field.text.length);
+        return foundField(value, raw, line, sources);
       }
     }
   }
 
-  const candidate = lines
-    .filter((line) => line.trimmed)
-    .slice(0, 12)
-    .find((line) => isSafeInferredTitle(line.trimmed));
+  // Only the opening heading can be an inferred title. Scanning into the body
+  // turns the first instruction or a list of topics into a misleading title.
+  const candidate = lines.find((line) =>
+    line.trimmed && !/^(?:assignment|assessment)\s+brief$/iu.test(rubricHeading(line.trimmed)),
+  );
 
-  if (!candidate) {
-    return missingField();
-  }
+  if (!candidate) return missingField();
+  const title = fieldText(candidate.trimmed, isImageText(candidate, sources)).text;
+  if (!isSafeInferredTitle(title)) return missingField();
 
   return {
-    value: candidate.trimmed,
+    value: cleanHeading(title),
     raw: candidate.trimmed,
     status: "inferred",
     evidence: evidenceForLine(candidate, sources, candidate.trimmed),
   };
 }
 
-function extractDueDate(
-  lines: TextLine[],
-  sources: ParsedAssignmentSource[],
-): UploadedSummaryField<string> {
-  for (const line of lines) {
-    if (!/(?:due(?:\s+date)?|deadline|submission(?:\s+date)?)/i.test(line.trimmed)) {
-      continue;
-    }
-    const match = line.trimmed.match(DATE_PATTERN);
-    if (match?.[0]) {
-      return foundField(match[0], match[0], line, sources);
+function extractDeadlines(lines: TextLine[], sources: ParsedAssignmentSource[]) {
+  const candidates: DeadlineCandidate[] = [];
+  for (const [index, line] of lines.entries()) {
+    const previous = lines[index - 1];
+    // Merged files are always separated by a blank line.
+    const seenOnLine = new Set<string>();
+    for (const { raw, start, end, needsConfirmation } of deadlineMatches(
+      line.trimmed, previous?.trimmed, isImageText(line, sources),
+    )) {
+      if (seenOnLine.has(raw)) continue;
+      seenOnLine.add(raw);
+      const iso = normalizeDateForInput(raw) || null;
+      let evidence = evidenceForLine(line, sources, { start, end });
+      const next = lines[index + 1];
+      if (next && next.endOffset - line.startOffset <= MAX_EVIDENCE_EXCERPT_CHARACTERS &&
+          isDeadlineTime(next.trimmed)) {
+        const time = evidenceForLine(next, sources);
+        if (evidence.sourceId === time.sourceId && evidence.page === time.page) {
+          const raw = line.raw + "\n" + next.raw;
+          evidence = evidenceForLine({ ...line, raw, trimmed: raw.trim(), endOffset: next.endOffset }, sources);
+        }
+      }
+      if (candidates.some((item) =>
+        item.raw === raw && item.evidence.excerpt === evidence.excerpt &&
+        item.evidence.sourceId === evidence.sourceId,
+      )) continue;
+      candidates.push({ raw, iso, evidence, ...(needsConfirmation ? { needsConfirmation } : {}) });
+      // A saturated preview must never look like a single confirmed date.
+      if (candidates.length === 6) return candidates;
     }
   }
-  return missingField();
+  return candidates;
 }
 
 function extractWordCount(
@@ -1339,49 +1399,147 @@ function extractWordCount(
   sources: ParsedAssignmentSource[],
 ): UploadedSummaryField<number> {
   const patterns = [
-    /(?:word\s*(?:count|limit)|length)\s*(?:is|required|of)?\s*[:\-–—]?\s*(?:approximately|approx\.?|about|maximum|max\.?|up to)?\s*([\d,]+)\s*words?\b/i,
-    /\b([\d,]+)[-\s]?word\s+(?:report|essay|analysis|assignment)\b/i,
+    /(?:撰写|写作|写一篇|完成一篇)\s*(?:一篇)?(?:不少于|不得超过|不超过|约|最多|至少)?\s*([\d,]{1,9})\s*(?:个)?字(?:的)?(?:报告|论文|文章|短文|作文)/u,
+    /(?:字数(?:要求|限制|上限)?|篇幅(?:要求)?|长度)\s*[:：]?\s*(?:不少于|不得超过|不超过|约|最多|至少)?\s*([\d,]{1,9})\s*(?:(?:个)?(?:字|词|words?)|(?=$|[|（(±]))/iu,
+    /\bword\s*(?:count|limit)\s*[:–—-]\s*([\d,]{1,9})(?=\s*(?:$|[|（(±]))/iu,
+    /(?:word\s*(?:count|limit)|length)\s*(?:is|required|of)?\s*[:\-–—]?\s*(?:approximately|approx\.?|about|maximum|max\.?|up to)?\s*([\d,]{1,9})\s*words?\b/i,
+    /^(?:(?:maximum|minimum)(?: of)?\s+|up to\s+|at least\s+)?([\d,]{1,9})\s*words?\b(?=\s*(?:$|[±(（.]|(?:excluding|including)\b))/iu,
+    /(?<![\d,.\-–—])\b([\d,]{1,9})[-\s]?word\s+(?:report|essay|analysis|assignment)\b/i,
   ];
 
+  let candidate: UploadedSummaryField<number> | undefined;
   for (const line of lines) {
+    const field = fieldText(line.trimmed, isImageText(line, sources));
+    const text = normalizeNumbers(field.text).replace(/\*\*/gu, "  ");
+    // The plan has exactly one quantity. Do not silently choose a range endpoint.
+    if (/\d\s*(?:words?|字|词)?\s*(?:[-–—~～至到]|to|and)\s*\d[\d,]{0,9}\s*(?:[- ]?words?\b|字|词)/iu.test(text)) return missingField();
+    const quantities = text.match(/\d[\d,]{0,8}[\s-]*(?:words?\b|字|词)/giu);
+    if (quantities && quantities.length > 1) return missingField();
     for (const pattern of patterns) {
-      const match = line.trimmed.match(pattern);
-      if (!match?.[1]) {
-        continue;
-      }
-      const value = Number.parseInt(match[1].replace(/,/g, ""), 10);
-      if (Number.isFinite(value) && value > 0) {
-        return foundField(value, match[0], line, sources);
-      }
+      const match = text.match(pattern);
+      if (!match?.[1] || !/^(?:\d+|\d{1,3}(?:,\d{3})+)$/u.test(match[1])) continue;
+      const value = Number(match[1].replaceAll(",", ""));
+      if (value <= 0) continue;
+      if (candidate && candidate.value !== value) return missingField();
+      const start = match.index ?? 0;
+      const { raw } = field.originalRange(start, start + match[0].length);
+      candidate ??= foundField(value, raw, line, sources);
+      break;
     }
   }
-  return missingField();
+  return candidate ?? missingField();
 }
 
 function extractCitationStyle(
   lines: TextLine[],
   sources: ParsedAssignmentSource[],
 ): UploadedSummaryField<string> {
+  let candidate: UploadedSummaryField<string> | undefined;
   for (const line of lines) {
-    if (!/(?:referenc|citat|bibliograph)/i.test(line.trimmed)) {
-      continue;
-    }
-    const match = line.trimmed.match(CITATION_STYLE_PATTERN);
-    if (match?.[0]) {
-      return foundField(match[0], match[0], line, sources);
+    const { text } = fieldText(line.trimmed, isImageText(line, sources));
+    if (!/(?:referenc|citat|bibliograph|引用|参考文献|引文)/iu.test(text)) continue;
+    for (const match of text.matchAll(CITATION_STYLE_PATTERN)) {
+      const prefix = text.slice(Math.max(0, match.index - 44), match.index);
+      if (/(?:\b(?:not|avoid|instead of|rather than|except|no)\b|不用|不要|不得|禁止|不可|避免)[^;.!?；。！？]*$/iu.test(prefix)) continue;
+      const value = match[0].replace(/^APA(?=\d)/iu, "APA ");
+      if (candidate && candidate.value?.toLowerCase() !== value.toLowerCase()) return missingField();
+      candidate ??= foundField(value, match[0], line, sources);
     }
   }
-  return missingField();
+  return candidate ?? missingField();
 }
 
 function extractRubric(
   lines: TextLine[],
   sources: ParsedAssignmentSource[],
+  text: string,
+  rubricSourceId?: string,
 ): UploadedRubricSummary {
-  const headingIndex = lines.findIndex((line) =>
-    RUBRIC_HEADING_PATTERN.test(line.trimmed),
-  );
-  if (headingIndex < 0) {
+  const criteria: UploadedRubricCriterion[] = [];
+  const seen = new Map<string, Set<string | number | null>>();
+  let section = false;
+  let weightTableEnd = 0;
+  let foundHeading = false;
+  let duplicate = false;
+  let source: ParsedAssignmentSource | undefined;
+  let more = false;
+  // Free-standing labels are a fallback for a pasted list, not descriptors in a marked table.
+  const explicitSource = rubricSourceId ? sources.find((item) => item.id === rubricSourceId) : undefined;
+  const allowBareNames = explicitSource && !lines.some((line) =>
+    line.startOffset >= explicitSource.startOffset && line.startOffset < explicitSource.endOffset &&
+    /[%％]/u.test(line.trimmed));
+
+  for (const [index, line] of lines.entries()) {
+    if (!line.trimmed) continue;
+    if (sources.length && (!source || line.startOffset >= source.endOffset)) {
+      source = sources.find((item) => item.startOffset <= line.startOffset && line.startOffset < item.endOffset);
+      weightTableEnd = 0;
+      // Never carry a rubric section into a separate case pack or brief.
+      section = Boolean(source && (source.id === rubricSourceId ||
+        /(?:^|[\s_.-])rubric(?:[\s_.-]|$)|评分标准|评分细则/iu.test(source.fileName)));
+      if (section) foundHeading = true;
+    }
+    if (line.trimmed.length > MAX_EVIDENCE_EXCERPT_CHARACTERS) continue;
+    const heading = rubricHeading(line.trimmed);
+    if (RUBRIC_HEADING_PATTERN.test(heading)) {
+      weightTableEnd = 0;
+      section = true;
+      foundHeading = true;
+      continue;
+    }
+    if (RUBRIC_END_HEADING_PATTERN.test(heading) || INSTRUCTION_HEADING.test(heading)) section = false;
+    if (!section || isWeightCell(line.trimmed)) continue;
+    const image = source?.origin === "ocr";
+    if (source && (image || source.kind === "pdf") && hasWeightHeader(heading)) {
+      weightTableEnd = image ? source.endOffset : source.pages.find((page) =>
+        line.startOffset >= page.startOffset && line.endOffset <= page.endOffset)?.endOffset ?? 0;
+      continue;
+    }
+    const value = image ? compactHan(line.trimmed) : line.trimmed;
+    const points = parsePointCriterionLine(value);
+    let parsed = points ?? parseRubricCriterionLine(value);
+    if (!parsed && line.endOffset <= weightTableEnd) parsed = flattenedTableCriterion(value);
+    let row = line;
+    if (parsed?.weight == null && !points) {
+      // DOCX extraction can put neighbouring table cells on separate lines.
+      // Only pair a short label with an isolated percentage on the same page.
+      const next = lines[index + 1]?.trimmed ? lines[index + 1] : lines[index + 2];
+      const name = bareCriterionName(line.trimmed);
+      if (name && next && next.endOffset - line.startOffset <= MAX_EVIDENCE_EXCERPT_CHARACTERS &&
+          text.slice(line.endOffset, next.startOffset).includes("\n") &&
+          isWeightCell(next.trimmed) && (!source || (next.endOffset <= source.endOffset &&
+            (!source.pages.length || source.pages.some((page) =>
+              line.startOffset >= page.startOffset && next.endOffset <= page.endOffset))))) {
+        const weighted = parseRubricCriterionLine(name + " | " + next.trimmed);
+        if (weighted) {
+          row = {
+            ...line,
+            raw: text.slice(line.startOffset, next.endOffset),
+            endOffset: next.endOffset,
+          };
+          parsed = weighted;
+        }
+      } else if (!parsed && name && allowBareNames && source?.id === rubricSourceId) {
+        parsed = { name, weight: null };
+      }
+    }
+    if (!parsed) continue;
+    const key = parsed.name.toLowerCase();
+    // A missing percentage cannot tell 15 marks from 25 marks.
+    const mark = points ? points.pointLabel.toLowerCase().replace(/\s+/gu, "") : parsed.weight;
+    const marks = seen.get(key) ?? new Set<string | number | null>();
+    if (marks.has(mark)) continue;
+    if (marks.size) duplicate = true;
+    if (criteria.length === 50) {
+      more = true;
+      break;
+    }
+    marks.add(mark);
+    seen.set(key, marks);
+    criteria.push({ ...parsed, evidence: evidenceForLine(row, sources, parsed.name) });
+  }
+
+  if (!foundHeading) {
     return {
       status: "incomplete",
       criteria: [],
@@ -1391,28 +1549,17 @@ function extractRubric(
     };
   }
 
-  const criteria: UploadedRubricCriterion[] = [];
-  const seenNames = new Set<string>();
-  const endIndex = Math.min(lines.length, headingIndex + 41);
-
-  for (let index = headingIndex + 1; index < endIndex; index += 1) {
-    const line = lines[index];
-    if (criteria.length > 0 && RUBRIC_END_HEADING_PATTERN.test(line.trimmed)) {
-      break;
-    }
-    const parsed = parseRubricCriterionLine(line.trimmed);
-    if (!parsed) {
-      continue;
-    }
-    const key = parsed.name.toLocaleLowerCase();
-    if (seenNames.has(key)) {
-      continue;
-    }
-    seenNames.add(key);
-    criteria.push({
-      ...parsed,
-      evidence: evidenceForLine(line, sources, parsed.name),
-    });
+  if (more || duplicate || criteria.some((item) => item.weight === 0)) {
+    return {
+      status: "incomplete",
+      criteria,
+      totalWeight: null,
+      message: more
+        ? "Only the first 50 criteria are shown. Review the original rubric before continuing."
+        : duplicate
+          ? "The same criterion has conflicting marks or weights. Keep the correct row or distinguish the names."
+          : "A zero weight needs review. Check the original before using percentages.",
+    };
   }
 
   if (criteria.length === 0) {
@@ -1458,97 +1605,18 @@ function extractRubric(
   };
 }
 
-function parseRubricCriterionLine(
-  value: string,
-): Pick<UploadedRubricCriterion, "name" | "weight"> | null {
-  if (!value) {
-    return null;
-  }
-
-  const cells = value
-    .split(/\s*(?:\||\t)\s*/)
-    .map((cell) => cell.trim())
-    .filter(Boolean);
-  if (cells.length > 1) {
-    const weightIndex = cells.findIndex((cell) => /^\(?\d{1,3}(?:\.\d+)?\s*%\)?$/.test(cell));
-    if (weightIndex >= 0) {
-      const weight = parseExplicitWeight(cells[weightIndex]);
-      const possibleName = cells[weightIndex === 0 ? 1 : 0];
-      const name = cleanCriterionName(possibleName);
-      if (name && weight !== null) {
-        return { name, weight };
-      }
-    }
-  }
-
-  const prefixWeight = value.match(
-    /^(?:[-*•]\s*)?\(?(\d{1,3}(?:\.\d+)?)\s*%\)?\s*(?:[-–—:|]\s*)?(.{3,100})$/,
-  );
-  if (prefixWeight) {
-    const name = cleanCriterionName(prefixWeight[2]);
-    const weight = parseExplicitWeight(prefixWeight[1]);
-    if (name && weight !== null) {
-      return { name, weight };
-    }
-  }
-
-  const suffixWeight = value.match(
-    /^(?:[-*•]\s*)?(.{3,100}?)\s*(?:[-–—:|]\s*)?\(?(\d{1,3}(?:\.\d+)?)\s*%\)?$/,
-  );
-  if (suffixWeight) {
-    const name = cleanCriterionName(suffixWeight[1]);
-    const weight = parseExplicitWeight(suffixWeight[2]);
-    if (name && weight !== null) {
-      return { name, weight };
-    }
-  }
-
-  const explicitUnweighted = value.match(
-    /^(?:[-*•]\s+|criterion\s*[:\-–—]\s*)(.{3,100})$/i,
-  );
-  if (explicitUnweighted) {
-    const name = cleanCriterionName(explicitUnweighted[1]);
-    if (name && name.split(/\s+/).length <= 12) {
-      return { name, weight: null };
-    }
-  }
-
-  return null;
-}
-
-function parseExplicitWeight(value: string): number | null {
-  const match = value.match(/\d{1,3}(?:\.\d+)?/);
-  if (!match) {
-    return null;
-  }
-  const weight = Number.parseFloat(match[0]);
-  return weight >= 0 && weight <= 100 ? weight : null;
-}
-
-function cleanCriterionName(value: string): string | null {
-  const name = value
-    .replace(/^[-*•\s]+/, "")
-    .replace(/[\s:|\-–—]+$/, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-  if (
-    name.length < 3 ||
-    name.length > 100 ||
-    /^(?:criterion|criteria|weight|weighting|descriptor|rubric|total|high distinction|distinction|credit|pass|fail)$/i.test(
-      name,
-    )
-  ) {
-    return null;
-  }
-  return name;
-}
-
 function isSafeInferredTitle(value: string): boolean {
   return (
     value.length >= 5 &&
     value.length <= 160 &&
-    !/^(?:assignment|assessment)\s+brief$/i.test(value) &&
-    !RUBRIC_HEADING_PATTERN.test(value) &&
+    withoutBullet(value) === value &&
+    !INSTRUCTION_HEADING.test(rubricHeading(value)) &&
+    !INSTRUCTION.test(value) &&
+    !/[.:：。;；]$/u.test(value) &&
+    !/\b(?:opens?|closes?|feedback due|available (?:from|until))\b/iu.test(value) &&
+    !/^(?:任务发布|作业发布|交作业|课程名称|course title|choose\b|please\b|截止|提交|字数|引用|参考文献|(?:assessment )?(?:due|deadline|submission|submit by)\b)/iu.test(value) &&
+    !RUBRIC_HEADING_PATTERN.test(rubricHeading(value)) &&
+    !/[%％]|^\d[\d,]*\s*words?\b/iu.test(value) &&
     !/(?:due(?:\s+date)?|deadline|submission date|word\s*(?:count|limit)|referenc(?:e|ing)\s+style)\s*[:\-–—]/i.test(
       value,
     )
@@ -1576,7 +1644,7 @@ function missingField<T>(): UploadedSummaryField<T> {
 function evidenceForLine(
   line: TextLine,
   sources: ParsedAssignmentSource[],
-  preferredMatch?: string,
+  preferredMatch?: string | { start: number; end: number },
 ): UploadedSourceEvidence {
   const excerpt = excerptForLine(line, preferredMatch);
   const excerptStartOffset = line.startOffset + excerpt.startOffset;
@@ -1604,7 +1672,7 @@ function evidenceForLine(
 
 function excerptForLine(
   line: TextLine,
-  preferredMatch?: string,
+  preferredMatch?: string | { start: number; end: number },
 ): { text: string; startOffset: number; endOffset: number } {
   const contentStart = line.raw.search(/\S/u);
   if (contentStart < 0) {
@@ -1662,8 +1730,9 @@ function excerptForLine(
 
 function findPreferredMatch(
   content: string,
-  preferredMatch?: string,
+  preferredMatch?: string | { start: number; end: number },
 ): { start: number; end: number } | null {
+  if (typeof preferredMatch === "object") return preferredMatch;
   const preferred = preferredMatch?.trim();
   if (!preferred) {
     return null;

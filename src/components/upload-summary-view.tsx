@@ -5,6 +5,7 @@ import {
   type FormEvent,
   type ReactNode,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
+import { StandaloneCheck } from "@/components/standalone-check";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { useI18n, useLocalizedMessages } from "@/components/locale-provider";
 import {
@@ -28,11 +30,11 @@ import {
   type UploadedProjectDraftIssue,
 } from "@/lib/uploaded-project";
 import type {
-  AssignmentFileErrorCode,
   UploadedSummaryFieldStatus,
 } from "@/lib/files/parse-assignment-files";
 import {
   formatIntakeMessage,
+  fileIssueReason,
   intakeEn,
   intakeZhCN,
   type IntakeMessages,
@@ -45,36 +47,12 @@ import type {
 } from "@/lib/ui-types";
 
 interface UploadSummaryViewProps {
+  embedded?: boolean;
+  hasPastedInput?: boolean;
+  onUnsavedChange?: (dirty: boolean) => void;
   result: UploadFlowResult;
   onBack: () => void;
-  onCreateProject: (project: UploadedProject) => void;
-}
-
-const FILE_ISSUE_MESSAGE_KEY: Record<AssignmentFileErrorCode, keyof IntakeMessages> = {
-  UNSUPPORTED_FILE_TYPE: "issueUnsupportedType",
-  INVALID_FILE_NAME: "issueInvalidName",
-  FILE_TOO_LARGE: "issueFileTooLarge",
-  TOO_MANY_FILES: "issueTooManyFiles",
-  TOTAL_FILE_SIZE_TOO_LARGE: "issueTotalSize",
-  EXTRACTED_TEXT_TOO_LARGE: "issueTextTooLarge",
-  EXTRACTED_TEXT_TOO_MANY_LINES: "issueTooManyLines",
-  EXTRACTED_TEXT_TOO_MANY_WORDS: "issueTooManyWords",
-  PDF_TOO_MANY_PAGES: "issuePdfTooLong",
-  TOTAL_PDF_PAGES_TOO_LARGE: "issuePdfsTooLong",
-  EMPTY_FILE: "issueEmpty",
-  INVALID_TEXT_ENCODING: "issueEncoding",
-  INVALID_IMAGE: "issueInvalidImage",
-  IMAGE_DIMENSIONS_TOO_LARGE: "issueImageDimensions",
-  OCR_UNAVAILABLE: "issueOcrUnavailable",
-  OCR_NO_TEXT: "issueOcrNoText",
-  SCANNED_NO_TEXT: "issueScanned",
-  ENCRYPTED_PDF: "issueEncrypted",
-  PARSER_UNAVAILABLE: "issueParser",
-  CORRUPT_DOCUMENT: "issueCorrupt",
-};
-
-function fileIssueReason(code: AssignmentFileErrorCode, messages: IntakeMessages): string {
-  return messages[FILE_ISSUE_MESSAGE_KEY[code]];
+  onCreateProject: (project: UploadedProject) => void | Promise<boolean>;
 }
 
 const CONFIRM_FIELD_STYLE = {
@@ -121,7 +99,9 @@ function EvidenceNote({
   messages,
   isPasted,
   children,
+  expanded,
 }: {
+  expanded?: boolean;
   evidence: UploadedProjectDraft["criteria"][number]["evidence"];
   messages: IntakeMessages;
   isPasted: boolean;
@@ -136,7 +116,7 @@ function EvidenceNote({
     );
   }
   return (
-    <details className="source-evidence-note">
+    <details className="source-evidence-note" open={expanded}>
       <summary>
         {formatIntakeMessage(messages.evidenceSource, {
           source: evidence.fileName
@@ -193,6 +173,10 @@ function localizedParserMessage(message: string, messages: IntakeMessages): stri
     "Assignment title was not found in the uploaded text.": messages.warningTitleMissing,
     "The title was inferred from the first heading; verify it against the brief.":
       messages.warningTitleInferred,
+    "Check the deadline against the source and choose a date.": messages.checkDeadline,
+    [intakeEn.conflictingWeights]: messages.conflictingWeights,
+    "Only the first 50 criteria are shown. Review the original rubric before continuing.": messages.rubricLimit,
+    "A zero weight needs review. Check the original before using percentages.": messages.zeroWeight,
     "Due date was not found; add it before relying on the plan.":
       messages.warningDeadlineMissing,
     "Word count was not found in the uploaded text.": messages.warningWordsMissing,
@@ -261,9 +245,11 @@ function localizedDraftIssue(
 
   if (!localizedMessage && issue.targetId.startsWith("criterion-name-")) {
     localizedMessage = formatIntakeMessage(
-      issue.message.includes("under 300")
-        ? messages.errorCriterionNameLength
-        : messages.errorCriterionName,
+      issue.message.includes("duplicate name")
+        ? messages.errorDuplicateName
+        : issue.message.includes("under 300")
+          ? messages.errorCriterionNameLength
+          : messages.errorCriterionName,
       { number: criterionNumber },
     );
   }
@@ -296,6 +282,9 @@ function localizedDraftIssue(
 }
 
 export function UploadSummaryView({
+  embedded = false,
+  hasPastedInput = false,
+  onUnsavedChange,
   result,
   onBack,
   onCreateProject,
@@ -305,6 +294,18 @@ export function UploadSummaryView({
   const initialDraft = useMemo(() => draftFromUpload(result), [result]);
   const [draft, setDraft] = useState<UploadedProjectDraft>(() => initialDraft);
   const [showErrors, setShowErrors] = useState(false);
+  const [checkFrom, setCheckFrom] = useState<"start" | "end" | null>(null);
+  const [reviewDirty, setReviewDirty] = useState(false);
+  const edited = JSON.stringify(initialDraft) !== JSON.stringify(draft);
+  useEffect(() => {
+    onUnsavedChange?.(hasPastedInput || edited || reviewDirty);
+  }, [edited, hasPastedInput, onUnsavedChange, reviewDirty]);
+  const checkTrigger = useRef<HTMLButtonElement>(null);
+  const endCheckTrigger = useRef<HTMLButtonElement>(null);
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const Container = embedded ? "div" : "main";
   const [criterionOrigins, setCriterionOrigins] = useState<
     Array<UploadedProjectDraft["criteria"][number] | null>
   >(() =>
@@ -350,9 +351,12 @@ export function UploadSummaryView({
   );
   const manualSources = result.sources;
 
-  useEffect(() => {
+  // Announce the new step before paint, never after the student starts editing.
+  useLayoutEffect(() => {
+    const title = headingRef.current;
+    if (!title || title.closest(".uploaded-summary")?.contains(document.activeElement)) return;
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });
-    headingRef.current?.focus({ preventScroll: true });
+    title.focus({ preventScroll: true });
   }, []);
 
   useEffect(() => {
@@ -464,14 +468,26 @@ export function UploadSummaryView({
     }));
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (saveLock.current) return;
+    setSaveFailed(false);
     setShowErrors(true);
     if (issues.length) {
       window.requestAnimationFrame(() => errorSummaryRef.current?.focus());
       return;
     }
-    onCreateProject(createUploadedProject(result, draft));
+    saveLock.current = true;
+    setSaving(true);
+    try {
+      const outcome = await onCreateProject(createUploadedProject(result, draft));
+      if (outcome === false) setSaveFailed(true);
+    } catch {
+      setSaveFailed(true);
+    } finally {
+      setSaving(false);
+      saveLock.current = false;
+    }
   }
 
   function errorAttributes(targetId: string) {
@@ -489,14 +505,37 @@ export function UploadSummaryView({
     target?.scrollIntoView({ block: "center" });
   }
 
+  function returnToIntake() {
+    if (saving || (edited && !window.confirm(messages.discardEdits))) return;
+    onBack();
+  }
+
+  if (checkFrom) {
+    return (
+      <StandaloneCheck
+        onDirtyChange={setReviewDirty}
+        imported={{
+          summary: result.summary, edits: draft, ocr: ocrSourceCount > 0,
+          omitted: result.skippedFiles.length,
+        }}
+        onBack={() => {
+          setReviewDirty(false);
+          const trigger = checkFrom === "end" ? endCheckTrigger : checkTrigger;
+          setCheckFrom(null);
+          requestAnimationFrame(() => trigger.current?.focus());
+        }}
+      />
+    );
+  }
+
   return (
-    <main className="uploaded-summary" id="main-content">
+    <Container className="uploaded-summary" id="main-content">
       <header className="summary-header">
-        <button className="button button-ghost" type="button" onClick={onBack}>
+        <button className="button button-ghost" type="button" onClick={returnToIntake} disabled={saving}>
           <ArrowLeft aria-hidden="true" />{messages.summaryBack}
         </button>
         <div className="header-actions">
-          <LanguageSwitcher compact />
+          {!embedded ? <LanguageSwitcher compact /> : null}
           <div className="mode-indicator">
             <span aria-hidden="true" />
             {isPasted
@@ -508,14 +547,23 @@ export function UploadSummaryView({
         </div>
       </header>
 
-      <form className="summary-content summary-content-wide" onSubmit={submit} noValidate>
+      <form className="summary-content summary-content-wide" onSubmit={submit} noValidate aria-busy={saving}>
         <div className="summary-intro">
           <CheckCircle2 aria-hidden="true" />
           <div>
-            <p className="eyebrow">{messages.summaryEyebrow}</p>
             <h1 ref={headingRef} tabIndex={-1}>{messages.summaryTitle}</h1>
             <p>{messages.summaryIntro}</p>
           </div>
+          <button
+            ref={checkTrigger}
+            type="button"
+            data-testid="check-before-planning"
+            className="button button-secondary"
+            disabled={saving}
+            onClick={() => setCheckFrom("start")}
+          >
+            {messages.standalone} <ArrowRight aria-hidden="true" />
+          </button>
         </div>
 
         {locale === "zh-CN" ? (
@@ -552,7 +600,7 @@ export function UploadSummaryView({
               <button
                 className="button button-ghost"
                 type="button"
-                onClick={onBack}
+                onClick={returnToIntake} disabled={saving}
               >
                 {messages.reviewFileSelection}
               </button>
@@ -571,7 +619,6 @@ export function UploadSummaryView({
                   : messages.readableSourceMany,
                 {
                   count: formatNumber(result.fileNames.length),
-                  words: formatNumber(result.totalWords),
                 },
               )}
             </span>
@@ -601,6 +648,26 @@ export function UploadSummaryView({
               </ul>
             </div>
           </section>
+        ) : null}
+
+        {result.summary.instructions?.length ? (
+          <details className="brief-requirements">
+            <summary>{messages.requirements} · {formatNumber(result.summary.instructions.length)}</summary>
+            <p>{messages.requirementsHelp}</p>
+            <ol>
+              {result.summary.instructions.map((evidence) => (
+                <li key={evidence.startOffset}>
+                  <span dir="auto">{evidence.excerpt}</span>
+                  {evidence.fileName ? (
+                    <small>
+                      {sourceDisplayName(evidence.fileName, messages, isPasted)}
+                      {evidence.page ? formatIntakeMessage(messages.evidencePage, { page: evidence.page }) : ""}
+                    </small>
+                  ) : null}
+                </li>
+              ))}
+            </ol>
+          </details>
         ) : null}
 
         <section className="confirm-fields" aria-labelledby="project-details-title">
@@ -653,7 +720,30 @@ export function UploadSummaryView({
                 />
               </label>
               <FieldStatus status={result.summary.dueDate.status} edited={draft.dueDate !== initialDraft.dueDate} isPasted={isPasted} messages={messages} />
-              <EvidenceNote evidence={result.summary.dueDate.evidence} messages={messages} isPasted={isPasted} />
+              <small>{messages.dateOnly}</small>
+              {result.summary.deadlineCandidates?.length ? (
+                <div className="deadline-sources">
+                  <strong>{messages.checkTime}</strong>
+                  {result.summary.deadlineCandidates.map(({ evidence, iso }, index) => (
+                    <div key={index}>
+                      <EvidenceNote evidence={evidence} messages={messages} isPasted={isPasted} expanded />
+                      {iso && (result.summary.dueDate.status === "missing" || draft.dueDate !== iso) ? (
+                        <button
+                          className="button button-secondary"
+                          type="button"
+                          aria-pressed={draft.dueDate === iso}
+                          onClick={() => updateField("dueDate", iso)}
+                        >
+                          {formatIntakeMessage(messages.chooseDate, { date: iso })}
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
+                  {result.summary.deadlineCandidates.length === 6 ? <small>{messages.dateLimit}</small> : null}
+                </div>
+              ) : (
+                <EvidenceNote evidence={result.summary.dueDate.evidence} messages={messages} isPasted={isPasted} />
+              )}
               <FieldError issue={showErrors ? issueByTarget.get("confirm-deadline") : undefined} />
             </div>
             <div className="confirm-field" style={CONFIRM_FIELD_STYLE}>
@@ -687,6 +777,18 @@ export function UploadSummaryView({
                   data-testid="confirm-citation-style"
                 />
               </label>
+              {!draft.citationStyle.trim() ? (
+                <button
+                  type="button"
+                  className="button button-ghost unspecified-citation"
+                  onClick={() => {
+                    updateField("citationStyle", messages.noCitation);
+                    document.getElementById("confirm-citation-style")?.focus();
+                  }}
+                >
+                  {messages.noCitationCta}
+                </button>
+              ) : null}
               <FieldStatus status={result.summary.citationStyle.status} edited={draft.citationStyle !== initialDraft.citationStyle} isPasted={isPasted} messages={messages} />
               <EvidenceNote evidence={result.summary.citationStyle.evidence} messages={messages} isPasted={isPasted} />
               <FieldError issue={showErrors ? issueByTarget.get("confirm-citation-style") : undefined} />
@@ -937,10 +1039,20 @@ export function UploadSummaryView({
                   </li>
                 ))}
               </ul>
+              <button
+                ref={endCheckTrigger}
+                type="button"
+                className="button button-secondary"
+                onClick={() => setCheckFrom("end")}
+                disabled={saving}
+              >
+                {messages.incompleteCta}
+              </button>
             </div>
           </section>
         ) : null}
 
+        {saveFailed ? <p className="inline-alert danger" role="alert">{messages.saveFailed}</p> : null}
         <div className="integrity-note">
           <ShieldCheck aria-hidden="true" />
           <p>
@@ -949,18 +1061,29 @@ export function UploadSummaryView({
         </div>
 
         <div className="summary-actions">
-          <button className="button button-secondary" type="button" onClick={onBack}>
+          <button className="button button-secondary" type="button" onClick={returnToIntake} disabled={saving}>
             {isPasted
               ? messages.editPastedText
               : isPartial
                 ? messages.reviewFileSelection
                 : messages.chooseDifferentFiles}
           </button>
-          <button className="button button-primary" type="submit" data-testid="create-project">
-            {messages.createProject} <ArrowRight aria-hidden="true" />
+          {!(showErrors && issues.length) ? (
+            <button
+              ref={endCheckTrigger}
+              type="button"
+              className="button button-secondary"
+              disabled={saving}
+              onClick={() => setCheckFrom("end")}
+            >
+              {messages.reviewNow}
+            </button>
+          ) : null}
+          <button className="button button-primary" type="submit" data-testid="create-project" disabled={saving}>
+            {saving ? messages.saving : messages.createProject} <ArrowRight aria-hidden="true" />
           </button>
         </div>
       </form>
-    </main>
+    </Container>
   );
 }

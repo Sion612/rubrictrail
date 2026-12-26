@@ -62,6 +62,33 @@ describe("DOCX plain text", () => {
     ]);
   });
 
+  it.each([true, false])("keeps multiline descriptors in their column (weights supplied: %s)", async (weighted) => {
+    const research = row("Research", "Includes citations", weighted ? "35%" : "");
+    research.children[1].children[0].children.push({ type: "break" }, text("Sample quality 60%"));
+    const writing = row("Writing", "Accurate prose", weighted ? "65%" : "");
+    writing.children[1].children.push(paragraph(text("Formatting"), { type: "tab" }, text("40%")));
+    const result = await read({
+      type: "table",
+      children: [row("Criterion", "Description", "Weight"), research, writing],
+    });
+    const { rubric } = buildUploadedAssignmentSummary(result);
+    expect(rubric.status).toBe(weighted ? "complete" : "incomplete");
+    expect(rubric.totalWeight).toBe(weighted ? 100 : null);
+    expect(rubric.criteria).toMatchObject([
+      { name: "Research", weight: weighted ? 35 : null },
+      { name: "Writing", weight: weighted ? 65 : null },
+    ]);
+    const rows = [
+      "Research\tIncludes citations Sample quality 60%" + (weighted ? "\t35%" : ""),
+      "Writing\tAccurate prose Formatting 40%" + (weighted ? "\t65%" : ""),
+    ];
+    const normalized = ["Criterion\tDescription\tWeight", ...rows].join("\n\n");
+    for (const [index, { evidence }] of rubric.criteria.entries()) {
+      expect(evidence.excerpt).toBe(rows[index]);
+      expect(normalized.slice(evidence.startOffset, evidence.endOffset)).toBe(evidence.excerpt);
+    }
+  });
+
   it("does not fold ordinary tables or inline labels into rubric columns", async () => {
     const result = await read({ type: "table", children: [
       row("Analysis | 60%", "First note"), row("Evidence | 40%", "Last note"),

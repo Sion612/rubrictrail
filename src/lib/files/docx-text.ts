@@ -7,18 +7,21 @@ function childrenOf(node: unknown): unknown[] {
 }
 
 // Preserve columns only for explicitly labelled rubrics with regular rows.
-// Keep ordinary tables and multi-paragraph cells in their original reading order.
+// Keep ordinary tables and nested cells in their original reading order.
 function tableText(rows: unknown[]) {
   let width = 0;
   return rows.map((row) => {
     const cells = childrenOf(row);
     const contents = cells.map(plainText);
-    const values = contents.map((text) => text.replace(/\n\n$/u, ""));
     const simple = cells.length > 1 && cells.every((cell) =>
       cell !== null && typeof cell === "object" && "type" in cell && cell.type === "tableCell" &&
-      (!("colSpan" in cell) || cell.colSpan === 1) && (!("rowSpan" in cell) || cell.rowSpan === 1));
-    if (simple && values.every((value) => !/[\r\n\t]/u.test(value))) {
-      const line = values.join("\t");
+      (!("colSpan" in cell) || cell.colSpan === 1) && (!("rowSpan" in cell) || cell.rowSpan === 1) &&
+      childrenOf(cell).every((child) =>
+        child !== null && typeof child === "object" && "type" in child && child.type === "paragraph"));
+    if (simple) {
+      // Only table cells delimit columns. A descriptor can span paragraphs,
+      // contain tabs or end with a percentage unrelated to the row's weight.
+      const line = contents.map((text) => text.trim().replace(/[\r\n\t]+/gu, " ")).join("\t");
       if (rubricColumns(line)) width = cells.length;
       if (width === cells.length) return line + "\n\n";
     }

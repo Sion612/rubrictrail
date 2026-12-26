@@ -64,13 +64,52 @@ describe("standalone checks", () => {
       .toEqual(["Part A: Report", "Part B: Slides"]);
   });
 
-  it("does not promote upload metadata or unrelated labels to deliverables", () => {
-    const text = [
-      "Deliverables:", "Part A: A map.", "Upload deadline: 18 June 2027",
-      "提交要求：", "第一部分：流程图。", "上传时间：2027 年 6 月 18 日",
-      "Part B: A separate note.", "Case data", "Task 1: A sample description.",
-    ].join("\n");
-    expect(pastedChecklist(text).items.map(({ name }) => name)).toEqual(["Part A: A map.", "第一部分：流程图。"]);
+  it.each([
+    ["Deliverables", "Upload date: 12 July", "Part 1: Essay", "Part 2: Slides"],
+    ["Deliverables", "Upload deadline: 18 June 2027", "Upload your PDF", "Upload your slides"],
+    ["提交要求：", "上传时间：2027 年 6 月 18 日", "第一部分：流程图。", "第二部分：访谈记录。"],
+  ])("skips %s metadata %s without dropping subsequent items", (heading, metadata, first, second) => {
+    for (const lines of [[metadata, first, second], [first, metadata, second]]) {
+      const text = [heading, ...lines, "Case data", "Part B: A separate note.", "Task 1: A sample description."].join("\n");
+      expect(pastedChecklist(text).items.map(({ name }) => name)).toEqual([first, second]);
+    }
+  });
+
+  it("does not open a list from an upload date or continue across files", async () => {
+    const parsed = await parseAssignmentFiles([
+      new File(["Deliverables\nUpload date: 12 July\nPart A: Essay"], "brief.txt"),
+      new File(["Upload date: 14 July\nPart B: A separate note.\nUpload your slides."], "notes.txt"),
+    ]);
+    const { items } = checklistFromSummary(buildUploadedAssignmentSummary(parsed));
+    expect(items.map(({ name }) => name)).toEqual(["Part A: Essay"]);
+    expect(items[0].evidence?.fileName).toBe("brief.txt");
+  });
+
+  it.each([
+    ["Deliverables", "Part A: Essay", "; ", "Part B: Slides"],
+    ["提交要求：", "任务一：流程图；请注明来源", "；", "任务二：附录"],
+  ])("splits labelled parts on a separate line under %s", async (heading, first, divider, second) => {
+    const text = [heading, "  " + first + divider + second].join("\n");
+    const file = await parseAssignmentFiles([new File([text], "brief.txt")]);
+    for (const source of [text, file]) {
+      const { items } = checklistFromSummary(buildUploadedAssignmentSummary(source));
+      expect(items.map(({ name }) => name)).toEqual([first, second]);
+      for (const { name, evidence } of items) {
+        const original = typeof source === "string" ? source : source.text;
+        expect(original.slice(evidence?.startOffset, evidence?.endOffset)).toBe(name);
+      }
+    }
+  });
+
+  it.each([
+    "Criterion | Criterion | Weight\nResearch | | 60%\nStructure | | 40%",
+    "Weight | Criterion | Description\n | Analysis | 60%\n | Structure | 40%",
+    "评分项 | 评分项 | 权重\n分析 | | 60%\n结构 | | 40%",
+  ])("does not recover rejected table weights as suggested checks in %s", (text) => {
+    const { items, summary } = pastedChecklist(text + "\nDeliverables\nPart A: Essay");
+    expect(summary.reviewCandidates).toEqual([]);
+    expect(items.every(({ weight }) => weight === null)).toBe(true);
+    expect(items.at(-1)?.name).toBe("Part A: Essay");
   });
 
   it("keeps rubric descriptions, observations and unrelated files out of the checklist", async () => {

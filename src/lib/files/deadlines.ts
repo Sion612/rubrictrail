@@ -136,7 +136,11 @@ export function* deadlineMatches(original: string, previousLine?: string, ocr = 
     const after = line.slice(end, end + 40);
     // An attached label describes this day, even when two dates share a line.
     // Keep it out of the prefix considered for the next candidate.
-    const suffix = after.replace(DATE_TIME_PREFIX, "");
+    // The clock can also precede the role, as in "9am (opens)".
+    const tagStart = after.search(/[（(]/u);
+    const suffix = tagStart > 0 && isDeadlineTime(after.slice(0, tagStart).trim())
+      ? after.slice(tagStart)
+      : after.replace(DATE_TIME_PREFIX, "");
     const annotation = windowSuffix(suffix);
     const label = before.match(DEADLINE_LABEL);
     const explicit = label && !OPENING_LABEL.test(before.slice(label.index));

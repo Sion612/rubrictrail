@@ -81,8 +81,15 @@ const DEADLINE_LABEL = new RegExp(
 const OPENING_LABEL = /\b(?:opens?|opened|available|from|release[ds]?|feedback|published)\b|开放|发布|开始|反馈/iu;
 const SINGLE_LABEL = /^(?:(?:final|assignment|submission|assessment)\s+)?(?:deadline|due(?: date)?|submit by|submission date|(?:提交|作业)?截止(?:日期|时间)?)\s*[:：]?\s*$/iu;
 const OTHER_DEADLINE = /(?:\b(?:feedback,?|data collection|registration|enrolment|(?:marks?|results?|grades?)\s+(?:are\s+)?(?:due|released|submission)|(?:deadline for |apply for )extensions?)\b,?|反馈|成绩|(?:数据|统计|调查|报名|注册)(?=.{0,6}截止))(?:[^.,;，。；]{0,42})$/iu;
+const NON_SUBMISSION_LABEL = /(?:\b(?:opening submission date|deadline (?:to request|for (?:requesting|applying for)) (?:an )?extensions?|extension (?:requests?|applications?)|(?:requests?|applications?) for (?:an? )?extensions?)\b|(?:开放|开始)提交日期|申请延期|延期申请)[^.,;，。；]{0,42}$/iu;
 const RANGE = /(?:^|[\s,，;；])(?:or|and|to|until|extended to|moved to|changed to|revised to|[–—/-])$|[,，、]$|(?:延期|推迟|改|调整|延长)?(?:或|至|到|为)$|(?:^|[;；,，]\s*)(?:final|draft|初稿|终稿)\s*[:：]?$/iu;
-const BEFORE_SUBMISSION = /^\s*(?:[（(](?:周|星期)[一二三四五六日天][）)]\s*)?(?:(?:上午|下午|晚上|中午|早上|凌晨)?\s*\d{1,2}(?:[:：]\d{2}|点(?:半|\d{1,2}分)?)\s*)?(?:之?前(?:完成)?(?:提交|上交)|截止)/u;
+const DATE_TIME_PREFIX = /^\s*(?:[（(](?:周|星期)[一二三四五六日天][）)]\s*)?(?:(?:上午|下午|晚上|中午|早上|凌晨)?\s*\d{1,2}(?:[:：]\d{2}|点(?:半|\d{1,2}分)?)\s*)?/u;
+const BEFORE_SUBMISSION = /^之?前(?:完成)?(?:提交|上交)/u;
+const WINDOW_TAG = /^[（(]\s*(opens?|opening|starts?|close[ds]?|closing|开放|开始|截止)(?:\s+([^()（）]+?))?\s*[）)]/iu;
+const OPENING_SUFFIX = /^(?:onwards?\b|起(?:开放|开始)?|(?:开放|开始)(?:提交)?)/iu;
+// Keep 截止前提交 and 截止（北京时间） attached to this date, but leave
+// labels such as 截止日期： for the date that follows.
+const CLOSING_SUFFIX = /^截止(?!\s*(?:日期|时间|日|为|于|[:：]|\d))/u;
 
 // A course page can label a submission time without saying whether it is the
 // opening or closing time. Keep the line available for manual confirmation.
@@ -91,6 +98,20 @@ const HAND_IN_TIME = /^(?:作业)?(?:交作业|上交|提交)时间\s*[:：]/u;
 export function isDeadlineTime(value: string) {
   if (value.length > 90) return false;
   return /^(?:(?:time|due time|submission time|时间|截止时间|提交时间)\s*[:：]\s*)?(?:at\s+)?(?:上午|下午|晚上|中午|早上|凌晨)?\s*(?:[01]?\d|2[0-3])(?:[:：][0-5]\d|点(?:半|[0-5]?\d分)?|(?=\s*[ap]\.?m))\s*(?:[ap]\.?m\.?)?\s*(?:[(（]?(?:[a-z]{2,6}(?:[+\-]\d{1,2}(?::\d{2})?)?|北京时间|中国标准时间|伦敦时间)[)）]?)?[.。]?$/iu.test(normalizeNumbers(value));
+}
+
+function windowSuffix(value: string) {
+  const tag = value.match(WINDOW_TAG);
+  if (tag) {
+    // A clock may qualify a role, but "(open book)" is unrelated.
+    const time = tag[2]?.trim();
+    if (time && !isDeadlineTime(time)) return null;
+    return { raw: tag[0], opens: !/^(?:clos|截止)/iu.test(tag[1]) };
+  }
+  const opening = value.match(OPENING_SUFFIX);
+  if (opening) return { raw: opening[0], opens: true };
+  const closing = value.match(CLOSING_SUFFIX);
+  return closing && { raw: closing[0], opens: false };
 }
 
 /** Only consider local labels, so an opening date cannot inherit a later deadline. */
@@ -111,15 +132,26 @@ export function* deadlineMatches(original: string, previousLine?: string, ocr = 
   let previousWasDue = false;
   for (const match of line.matchAll(DATE_PATTERN)) {
     const before = line.slice(Math.max(previousEnd, match.index - 110), match.index);
-    const after = line.slice(match.index + match[0].length, match.index + match[0].length + 40);
+    const end = match.index + match[0].length;
+    const after = line.slice(end, end + 40);
+    // An attached label describes this day, even when two dates share a line.
+    // Keep it out of the prefix considered for the next candidate.
+    // The clock can also precede the role, as in "9am (opens)".
+    const tagStart = after.search(/[（(]/u);
+    const suffix = tagStart > 0 && isDeadlineTime(after.slice(0, tagStart).trim())
+      ? after.slice(tagStart)
+      : after.replace(DATE_TIME_PREFIX, "");
+    const annotation = windowSuffix(suffix);
     const label = before.match(DEADLINE_LABEL);
     const explicit = label && !OPENING_LABEL.test(before.slice(label.index));
-    const isDue: boolean = !OTHER_DEADLINE.test(before) && Boolean(
+    const excluded = annotation?.opens || OTHER_DEADLINE.test(before) || NON_SUBMISSION_LABEL.test(before);
+    const isDue: boolean = !excluded && Boolean(
       explicit || needsConfirmation ||
       (submissionLine && /\b(?:closes?|until)\b/iu.test(before)) ||
       (!OPENING_LABEL.test(before) && (
         (previousEnd === 0 && labelledAbove) ||
-        BEFORE_SUBMISSION.test(after) ||
+        BEFORE_SUBMISSION.test(suffix) ||
+        (annotation && (submissionLine || annotation.raw.includes("截止"))) ||
         (previousWasDue && RANGE.test(before.trim()))
       )),
     );
@@ -127,7 +159,7 @@ export function* deadlineMatches(original: string, previousLine?: string, ocr = 
       const range = field.originalRange(match.index, match.index + match[0].trimEnd().length);
       yield { ...range, needsConfirmation };
     }
-    previousEnd = match.index + match[0].length;
+    previousEnd = end + (annotation ? after.length - suffix.length + annotation.raw.length : 0);
     previousWasDue = isDue;
   }
 }

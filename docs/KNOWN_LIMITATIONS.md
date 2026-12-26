@@ -6,6 +6,10 @@
   section headings. Inline splitting targets short labelled lines. It can miss
   dense paragraphs or unfamiliar formats. Verify the displayed source and
   supply missing requirements manually. The plan does not schedule a time of day.
+- The intake form uses nearby labels to distinguish submission windows and
+  section budgets from the final deadline and overall length. Check both values
+  against the brief, especially when labels and quantities sit on different
+  lines. It does not add section limits or convert pages into words.
 - After the final recognised rubric row, the checklist looks for explicit
   submission directions. It may miss indirect wording or mistake a descriptor
   for a direction. Case observations remain separate. Compare the checklist

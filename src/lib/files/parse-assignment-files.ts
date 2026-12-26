@@ -1394,6 +1394,30 @@ function extractDeadlines(lines: TextLine[], sources: ParsedAssignmentSource[]) 
   return candidates;
 }
 
+// A section budget is not an assignment total, even when every section
+// has the same limit. Only inspect qualifiers attached to this quantity.
+function hasSectionScope(text: string, start: number, end: number) {
+  const before = text.slice(0, start).trimEnd()
+    .replace(/(?:\b(?:write|submit|prepare)(?:\s+an?)?|请)$/iu, "").trimEnd()
+    .replace(/[.:：–—(-]$/u, "").trimEnd();
+  const after = text.slice(end).trimStart().replace(/^[（(]/u, "").trimStart();
+  return /\b(?:abstract|executive summary|introduction|main body|conclusion|appendix)$/iu.test(before) ||
+    /\b(?:part|section|question|chapter)\s+(?:[a-z]|\d+|[ivx]+)$/iu.test(before) ||
+    /\beach\s+(?:part|section|question|chapter|paragraph|answer)\s+has\s+a$/iu.test(before) ||
+    /(?:摘要|引言|正文|结论|附录|(?:第[一二三四五六七八九十\d]+|每个?)(?:部分|题|章|节|段))的?$/u.test(before) ||
+    /^(?:(?:for\s+)?each\b|per\s+(?:part|section|question|chapter|paragraph|answer)\b)/iu.test(after) ||
+    /^for\s+(?:the\s+)?(?:abstract|executive summary|introduction|main body|conclusion|appendix)\b/iu.test(after) ||
+    /^每个?(?:部分|题|章|节|段)/u.test(after);
+}
+
+function hasAssignmentScope(text: string, start: number, end: number) {
+  const prefix = withoutBullet(text.slice(0, start));
+  const suffix = text.slice(end).trim().replace(/^[（(]\s*/u, "");
+  return /^(?:overall|total|assignment|总|全文|作业)?$/iu.test(prefix) &&
+    /^(?:word\s*(?:count|limit)\b|length\b|字数|篇幅|长度)/iu.test(text.slice(start)) &&
+    /^(?:[.。]?$|±|(?:including|excluding)\b|不含|包括)/iu.test(suffix);
+}
+
 function extractWordCount(
   lines: TextLine[],
   sources: ParsedAssignmentSource[],
@@ -1408,6 +1432,8 @@ function extractWordCount(
   ];
 
   let candidate: UploadedSummaryField<number> | undefined;
+  let assignment: UploadedSummaryField<number> | undefined;
+  let hasSections = false;
   for (const line of lines) {
     const field = fieldText(line.trimmed, isImageText(line, sources));
     const text = normalizeNumbers(field.text).replace(/\*\*/gu, "  ");
@@ -1420,14 +1446,26 @@ function extractWordCount(
       if (!match?.[1] || !/^(?:\d+|\d{1,3}(?:,\d{3})+)$/u.test(match[1])) continue;
       const value = Number(match[1].replaceAll(",", ""));
       if (value <= 0) continue;
-      if (candidate && candidate.value !== value) return missingField();
       const start = match.index ?? 0;
-      const { raw } = field.originalRange(start, start + match[0].length);
-      candidate ??= foundField(value, raw, line, sources);
+      const end = start + match[0].length;
+      if (hasSectionScope(text, start, end)) {
+        hasSections = true;
+        break;
+      }
+      if (candidate && candidate.value !== value) return missingField();
+      const explicit = !assignment && hasAssignmentScope(text, start, end);
+      if (!candidate || explicit) {
+        const { raw } = field.originalRange(start, end);
+        const found = foundField(value, raw, line, sources);
+        candidate ??= found;
+        if (explicit) assignment = found;
+      }
       break;
     }
   }
-  return candidate ?? missingField();
+  // Removing a recognised section must not turn an unfamiliar section
+  // heading into the apparent total, regardless of document order.
+  return (hasSections ? assignment : candidate) ?? missingField();
 }
 
 function extractCitationStyle(

@@ -3,6 +3,7 @@
 import {
   useEffect,
   useRef,
+  useState,
   type ChangeEvent,
   type DragEvent,
   type FormEvent,
@@ -23,10 +24,10 @@ import { LanguageSwitcher } from "@/components/language-switcher";
 import { useI18n, useLocalizedMessages } from "@/components/locale-provider";
 import { BRAND } from "@/lib/brand";
 import type {
-  AssignmentFileErrorCode,
   AssignmentImageOcrProgress,
 } from "@/lib/files/parse-assignment-files";
 import {
+  fileIssueReason,
   formatIntakeMessage,
   intakeEn,
   intakeZhCN,
@@ -44,6 +45,8 @@ import type {
 } from "@/lib/ui-types";
 
 interface WelcomeScreenProps {
+  embedded?: boolean;
+  initialAction?: "sample" | "restore";
   onTrySample: () => void;
   onFiles: (files: File[]) => void;
   onPastedText: (brief: string, rubric: string) => void;
@@ -63,33 +66,6 @@ interface WelcomeScreenProps {
   onImportBackup: (file: File) => void;
   isImportingBackup: boolean;
   backupError: string | null;
-}
-
-const FILE_ISSUE_MESSAGE_KEY: Record<AssignmentFileErrorCode, keyof IntakeMessages> = {
-  UNSUPPORTED_FILE_TYPE: "issueUnsupportedType",
-  INVALID_FILE_NAME: "issueInvalidName",
-  FILE_TOO_LARGE: "issueFileTooLarge",
-  TOO_MANY_FILES: "issueTooManyFiles",
-  TOTAL_FILE_SIZE_TOO_LARGE: "issueTotalSize",
-  EXTRACTED_TEXT_TOO_LARGE: "issueTextTooLarge",
-  EXTRACTED_TEXT_TOO_MANY_LINES: "issueTooManyLines",
-  EXTRACTED_TEXT_TOO_MANY_WORDS: "issueTooManyWords",
-  PDF_TOO_MANY_PAGES: "issuePdfTooLong",
-  TOTAL_PDF_PAGES_TOO_LARGE: "issuePdfsTooLong",
-  EMPTY_FILE: "issueEmpty",
-  INVALID_TEXT_ENCODING: "issueEncoding",
-  INVALID_IMAGE: "issueInvalidImage",
-  IMAGE_DIMENSIONS_TOO_LARGE: "issueImageDimensions",
-  OCR_UNAVAILABLE: "issueOcrUnavailable",
-  OCR_NO_TEXT: "issueOcrNoText",
-  SCANNED_NO_TEXT: "issueScanned",
-  ENCRYPTED_PDF: "issueEncrypted",
-  PARSER_UNAVAILABLE: "issueParser",
-  CORRUPT_DOCUMENT: "issueCorrupt",
-};
-
-function fileIssueReason(code: AssignmentFileErrorCode, messages: IntakeMessages): string {
-  return messages[FILE_ISSUE_MESSAGE_KEY[code]];
 }
 
 function chooseFilesLabel(
@@ -134,6 +110,8 @@ function localizedPastedError(
 }
 
 export function WelcomeScreen({
+  embedded = false,
+  initialAction,
   onTrySample,
   onFiles,
   onPastedText,
@@ -154,8 +132,10 @@ export function WelcomeScreen({
   isImportingBackup,
   backupError,
 }: WelcomeScreenProps) {
+  const Container = embedded ? "div" : "main";
   const { locale, formatNumber } = useI18n();
   const messages = useLocalizedMessages<IntakeMessages>(intakeEn, intakeZhCN);
+  const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const backupInputRef = useRef<HTMLInputElement>(null);
   const pasteHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -217,7 +197,7 @@ export function WelcomeScreen({
   useEffect(() => {
     if (!uploadError || intakeMode !== "files") return;
     const frame = window.requestAnimationFrame(() => {
-      uploadErrorRef.current?.focus({ preventScroll: true });
+      uploadErrorRef.current?.focus();
     });
     return () => window.cancelAnimationFrame(frame);
   }, [intakeMode, uploadError]);
@@ -237,9 +217,9 @@ export function WelcomeScreen({
       if (pastedTextError.target === "brief") {
         document
           .getElementById("pasted-assignment-brief")
-          ?.focus({ preventScroll: true });
+          ?.focus();
       } else {
-        pasteErrorRef.current?.focus({ preventScroll: true });
+        pasteErrorRef.current?.focus();
       }
     });
     return () => window.cancelAnimationFrame(frame);
@@ -264,6 +244,7 @@ export function WelcomeScreen({
 
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     event.preventDefault();
+    setDragging(false);
     submitFiles(event.dataTransfer.files);
   }
 
@@ -285,7 +266,7 @@ export function WelcomeScreen({
     window.requestAnimationFrame(() => {
       document
         .getElementById(mode === "paste" ? "paste-intake-title" : "upload-zone-title")
-        ?.focus({ preventScroll: true });
+        ?.focus();
     });
   }
 
@@ -330,8 +311,64 @@ export function WelcomeScreen({
     </div>
   ) : null;
 
+  const sampleAction = (
+    <button
+      className="button button-secondary button-large"
+      type="button"
+      onClick={() => {
+        if ((pastedBrief || pastedRubric || partialUploadResult) && !window.confirm(messages.switchToSample)) return;
+        onTrySample();
+      }}
+      disabled={isWelcomeBusy}
+      data-testid="try-sample"
+    >
+      {isLoadingSample ? messages.sampleLoading : messages.sampleCta}
+      {isLoadingSample ? <span className="button-spinner" aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
+    </button>
+  );
+  const backupAction = (
+    <>
+      <div className="welcome-backup-restore" aria-busy={isImportingBackup}>
+        <ArchiveRestore aria-hidden="true" />
+        <div>
+          <span className="backup-eyebrow">{messages.backupEyebrow}</span>
+          <strong>{messages.backupTitle}</strong>
+          <p>{messages.backupBody}</p>
+          <button
+            className="button button-ghost"
+            type="button"
+            disabled={isWelcomeBusy}
+            onClick={() => backupInputRef.current?.click()}
+          >
+            {isImportingBackup ? messages.backupReading : messages.backupOpen}
+          </button>
+          <input
+            ref={backupInputRef}
+            className="visually-hidden"
+            type="file"
+            accept=".rubrictrail.json,.json,application/json"
+            aria-label={messages.backupInputAria}
+            disabled={isWelcomeBusy}
+            onChange={handleBackupInput}
+            data-testid="backup-file-input"
+          />
+        </div>
+      </div>
+      {backupError ? (
+        <div className="inline-alert danger" role="alert" data-testid="backup-error">
+          <ArchiveRestore aria-hidden="true" />
+          <div>
+            <strong>{messages.backupErrorTitle}</strong>
+            <span>{displayedBackupError}</span>
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+
   return (
-    <main className="welcome-shell" id="main-content">
+    <Container className={embedded ? "welcome-shell intake-embedded" : "welcome-shell"} id="main-content">
+      {!embedded ? (
       <header className="welcome-header">
         <a className="brand-lockup" href="#main-content" aria-label={messages.homeAria}>
           <span className="brand-mark" aria-hidden="true"><Route /></span>
@@ -345,51 +382,28 @@ export function WelcomeScreen({
           </div>
         </div>
       </header>
+      ) : null}
+
+      {initialAction === "sample" ? (
+        <div className="intake-shortcut">
+          <div>
+            <h2>{messages.sampleTitle}</h2>
+            <p>{messages.sampleIntro}</p>
+          </div>
+          {sampleAction}
+        </div>
+      ) : initialAction === "restore" ? (
+        <div className="intake-shortcut">{backupAction}</div>
+      ) : null}
 
       <section className="welcome-grid" aria-labelledby="welcome-title">
-        <div className="welcome-copy">
-          <h1 id="welcome-title">{messages.welcomeTitle}</h1>
-          <p className="welcome-lede">{messages.welcomeLede}</p>
-
-          <button
-            className="button button-primary button-large"
-            type="button"
-            onClick={onTrySample}
-            disabled={isWelcomeBusy}
-            data-testid="try-sample"
-          >
-            {isLoadingSample ? messages.sampleLoading : messages.sampleCta}
-            {isLoadingSample ? <span className="button-spinner" aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
-          </button>
-
-          <ol className="welcome-flow" aria-label={messages.workflowAria}>
-            {flow.map(([title, detail], index) => (
-              <li key={title}>
-                <span className="flow-number">{String(index + 1).padStart(2, "0")}</span>
-                <span><strong>{title}</strong><small>{detail}</small></span>
-              </li>
-            ))}
-          </ol>
-
-          <div className="integrity-note compact">
-            <ShieldCheck aria-hidden="true" />
-            <p><strong>{messages.integrityTitle}</strong> {messages.integrityBody}</p>
-          </div>
-        </div>
-
         <div className="welcome-workbench">
           <div className="workbench-heading">
             <div>
-              <p className="eyebrow">{messages.startEyebrow}</p>
               <h2>{messages.startTitle}</h2>
               <p>{messages.startBody}</p>
             </div>
             <FileText aria-hidden="true" />
-          </div>
-
-          <div className="inline-alert warning compact-alert" role="note">
-            <AlertTriangle aria-hidden="true" />
-            <p>{messages.extractionLimit}</p>
           </div>
 
           <div className="intake-mode-picker" role="group" aria-label={messages.intakeModeAria}>
@@ -422,12 +436,20 @@ export function WelcomeScreen({
           {intakeMode === "files" ? (
             <section className="intake-panel" aria-label={messages.uploadPanelAria}>
               <div
-                className={`upload-zone${uploadError ? " has-error" : ""}`}
+                className={`upload-zone${uploadError ? " has-error" : ""}${dragging && !isWelcomeBusy ? " is-dragging" : ""}`}
                 role="group"
                 aria-labelledby="upload-zone-title"
                 aria-busy={uploadStatus === "parsing"}
                 aria-disabled={isWelcomeBusy}
-                onDragEnter={(event) => event.preventDefault()}
+                onDragEnter={(event) => {
+                  event.preventDefault();
+                  if (event.dataTransfer.types.includes("Files")) setDragging(true);
+                }}
+                onDragLeave={(event) => {
+                  if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+                    setDragging(false);
+                  }
+                }}
                 onDragOver={(event) => event.preventDefault()}
                 onDrop={handleDrop}
                 data-testid="upload-zone"
@@ -438,7 +460,7 @@ export function WelcomeScreen({
                 <button
                   id="choose-assignment-files"
                   type="button"
-                  className="button button-secondary"
+                  className="button button-primary"
                   onClick={openFilePicker}
                   disabled={isWelcomeBusy}
                 >
@@ -675,7 +697,7 @@ export function WelcomeScreen({
                       <button
                         className="button button-ghost paste-error-jump"
                         type="button"
-                        onClick={() => document.getElementById("pasted-assignment-brief")?.focus({ preventScroll: true })}
+                        onClick={() => document.getElementById("pasted-assignment-brief")?.focus()}
                       >
                         {messages.goToBrief}
                       </button>
@@ -710,41 +732,40 @@ export function WelcomeScreen({
             <p><strong>{messages.localProcessingTitle}</strong> {messages.localProcessingBody}</p>
           </div>
 
-          <div className="welcome-backup-restore" aria-busy={isImportingBackup}>
-            <ArchiveRestore aria-hidden="true" />
-            <div>
-              <span className="backup-eyebrow">{messages.backupEyebrow}</span>
-              <strong>{messages.backupTitle}</strong>
-              <p>{messages.backupBody}</p>
-              <button
-                className="button button-ghost"
-                type="button"
-                disabled={isWelcomeBusy}
-                onClick={() => backupInputRef.current?.click()}
-              >
-                {isImportingBackup ? messages.backupReading : messages.backupOpen}
-              </button>
-              <input
-                ref={backupInputRef}
-                className="visually-hidden"
-                type="file"
-                accept=".rubrictrail.json,.json,application/json"
-                aria-label={messages.backupInputAria}
-                disabled={isWelcomeBusy}
-                onChange={handleBackupInput}
-                data-testid="backup-file-input"
-              />
-            </div>
-          </div>
-          {backupError ? (
-            <div className="inline-alert danger" role="alert" data-testid="backup-error">
-              <ArchiveRestore aria-hidden="true" />
-              <div>
-                <strong>{messages.backupErrorTitle}</strong>
-                <span>{displayedBackupError}</span>
-              </div>
+        </div>
+        <div className="welcome-copy">
+          <h1 id="welcome-title">{messages.welcomeTitle}</h1>
+          <p className="welcome-lede">{messages.welcomeLede}</p>
+
+          {initialAction !== "sample" ? sampleAction : null}
+
+          {embedded ? (
+            <div className="mode-indicator" title={messages.demoDescription}>
+              <span aria-hidden="true" />{messages.demoLabel}
             </div>
           ) : null}
+          <div className="inline-alert compact-alert" role="note">
+            <AlertTriangle aria-hidden="true" />
+            <p>{messages.extractionLimit}</p>
+          </div>
+          {initialAction !== "restore" ? backupAction : null}
+
+          <details className="welcome-guidance">
+            <summary>{messages.workflowAria}</summary>
+            <ol className="welcome-flow" aria-label={messages.workflowAria}>
+            {flow.map(([title, detail], index) => (
+              <li key={title}>
+                <span className="flow-number">{String(index + 1).padStart(2, "0")}</span>
+                <span><strong>{title}</strong><small>{detail}</small></span>
+              </li>
+            ))}
+            </ol>
+          </details>
+
+          <div className="integrity-note compact">
+            <ShieldCheck aria-hidden="true" />
+            <p><strong>{messages.integrityTitle}</strong> {messages.integrityBody}</p>
+          </div>
         </div>
       </section>
 
@@ -752,6 +773,6 @@ export function WelcomeScreen({
         <span>{messages.footer}</span>
         <CommunityLinks />
       </footer>
-    </main>
+    </Container>
   );
 }

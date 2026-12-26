@@ -71,11 +71,11 @@ describe("activated workspace storage boundary", () => {
     expect(activationSource).toContain('import("@/lib/workspace-storage/storage-adapter")');
   });
 
-  it("activates only the v0.8 workspace root and package version", () => {
+  it("keeps the v0.8 workspace root in the v0.9.0 package", () => {
     const packageJson = JSON.parse(
       readFileSync(join(repositoryRoot, "package.json"), "utf8"),
     ) as { version?: unknown };
-    expect(packageJson.version).toBe("0.8.2");
+    expect(packageJson.version).toBe("0.9.0");
     const rootPage = readFileSync(join(repositoryRoot, "src", "app", "page.tsx"), "utf8");
     expect(rootPage).toContain("WorkspaceActivationRoot");
     expect(rootPage).not.toContain("workspace-storage");

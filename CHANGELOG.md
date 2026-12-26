@@ -4,6 +4,28 @@ All notable changes will be recorded here. Versions follow Semantic Versioning.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-25
+
+### Added
+
+- Check a draft directly from **My assignments** or from the intake form.
+  Compare source excerpts with draft passages, correct checklist items and
+  export a private text checklist without creating an assignment.
+- Added browser coverage for DOCX intake, recovery from unreadable files
+  and exported checklists with directions after a rubric.
+
+### Fixed
+
+- Keep explicit submission directions after the last recognised rubric row
+  in English and Chinese. They carry no weight and retain their source text.
+- Distinguish opening dates from deadlines and preserve the date during intake.
+
+### Dependencies
+
+- Updated Mammoth to 1.12.3 and refreshed the development dependency pins
+  for Vite, minimatch, parse5 and semver. The workspace and backup formats
+  are unchanged.
+
 ## [0.8.2] - 2026-08-31
 
 ### Added

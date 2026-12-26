@@ -179,6 +179,38 @@ The shared canonical validator accepts only `source-1` through `source-10`;
 it does not require contiguous IDs, so partial recovery can still retain
 `source-10` when earlier files were omitted.
 
+## Intake and independent draft review
+
+The dashboard can open `StandaloneCheck` directly. The confirmation view can
+hand it the transient summary and a copy of the current form values. Returning
+to the form keeps the user's edits. This path stays outside the five saved
+assignment stages, workspace index, project backup and optional Live routes.
+
+- `src/lib/files/structured-lines.ts` splits short inline fields and labelled
+  lists using offsets into the normalised source. Physical lines remain the
+  reference for dates, quantities and citation styles. The parser keeps up to
+  six deadline candidates with source excerpts. Conflicting, ambiguous or
+  invalid dates and a saturated candidate list require confirmation. Adjacent
+  times can be quoted from the same page. Only the day enters the plan.
+- `src/lib/files/rubric-lines.ts` handles explicitly identified rubric sections
+  and fields. A flattened PDF or OCR row with a trailing description needs
+  a matching weight column heading on the same page. The original row and
+  page remain the source of the displayed evidence. An explicit point label
+  stays separate from a percentage. A form row keeps its original points in
+  a review only while it retains the source link.
+  `requirements.ts` collects separate instructions and possible
+  checklist items. Unlabelled suggestions cannot set official project weights.
+- `src/lib/requirement-review.ts` combines these items with form edits and
+  locates matching words or Han character pairs in the draft. A match supplies
+  a line number and selectable excerpt. Only the user can mark an item checked.
+- `src/components/standalone-check/` holds transient inputs, manual additions,
+  review flags and notes. Changes hide stale results. Refreshing a draft resets
+  flags while retaining notes. Refreshing a changed source asks before replacing
+  manual work. A correction changes the local row name and its draft match,
+  preserving its original source excerpt and notes while invalidating only
+  that tick. A text download identifies corrected rows and includes explicit
+  marks, decisions, facts and notes, excluding matching draft excerpts. Leaving the check discards its in-memory data.
+
 ## Backup and restore boundary
 
 Project backup files use an outer `rubrictrail-project` protocol version and keep
@@ -274,8 +306,11 @@ If Web Locks are missing or acquisition rejects, authoritative mutation fails
 closed: validated assignments remain readable/exportable, new edits remain
 only in the current tab, and the product recommends a downloaded backup. The
 250 ms autosave debounce plus `visibilitychange` and `pagehide` flush attempts
-remain best effort; abrupt shutdown can still lose the last uncommitted edit.
-RubricTrail does not automatically merge tab conflicts.
+remain best effort. Abrupt shutdown can still lose the last uncommitted edit.
+Leaving an assignment waits for that project's active autosave, including any
+newer edit queued in this tab during the write. A rejected lock, storage error
+or revision conflict keeps the editor open. RubricTrail does not automatically
+merge tab conflicts.
 
 ## Plan generation
 
@@ -311,6 +346,12 @@ task target dates. Planning depth can include additional review tasks and
 changes the time allowance applied to the schedule; it does not correspond to
 a grading band or predict an outcome. UI checkboxes and the state update
 handler both block completion when dependencies are unfinished.
+
+Capacity warnings compare the remaining minutes with the schedule's actual
+study days, including the Sunday break. The suggested weekly hours must be a
+selectable option that covers the shortfall. If none fits, the warning reports
+the constraint without promising an impossible schedule. The plan and existing
+stored weekly settings use the same scheduling rules as before.
 
 ## Honest workflow state
 

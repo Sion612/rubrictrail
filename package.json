@@ -1,6 +1,6 @@
 {
   "name": "rubrictrail",
-  "version": "0.8.2",
+  "version": "0.9.0",
   "private": true,
   "description": "A local-first, evidence-linked assignment planner that turns briefs and rubrics into an auditable plan.",
   "license": "Apache-2.0",
@@ -47,28 +47,28 @@
     "@tesseract.js-data/chi_sim": "1.0.0",
     "@tesseract.js-data/eng": "1.0.0",
     "lucide-react": "1.34.0",
-    "mammoth": "1.12.0",
-    "next": "16.3.0",
+    "mammoth": "1.12.3",
+    "next": "16.4.5",
     "openai": "6.48.0",
     "pdfjs-dist": "6.2.108",
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "tesseract.js": "7.0.0",
     "tesseract.js-core": "7.0.0",
-    "zod": "4.4.3"
+    "zod": "4.6.6"
   },
   "devDependencies": {
-    "@playwright/test": "1.61.1",
-    "@testing-library/jest-dom": "6.9.1",
-    "@testing-library/react": "16.3.2",
-    "@types/node": "26.1.1",
+    "@playwright/test": "1.66.0",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@types/node": "26.6.12",
     "@types/react": "19.2.17",
     "@types/react-dom": "19.2.3",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.3.0",
-    "jsdom": "29.1.1",
+    "eslint-config-next": "16.5.1",
+    "jsdom": "31.2.0",
     "typescript": "6.0.3",
-    "vitest": "4.1.10"
+    "vitest": "5.1.2"
   },
   "engines": {
     "node": ">=24.0.0"

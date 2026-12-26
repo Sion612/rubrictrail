@@ -26,16 +26,88 @@ criterion, or predict a grade.
 > are runnable without an account, API key or paid service. The public demo is a
 > separately built static export with no Live API routes.
 
-![RubricTrail rubric workspace](./docs/assets/rubrictrail-workspace.png)
+![A checklist showing a source requirement, a draft passage and a private note](./docs/assets/draft-check-en.png)
 
-The screenshot above and the saved mobile viewport are historical
-assignment-workspace references. They predate the v0.8 **My Assignments**
-Dashboard and v0.8.1 date semantics, so they are not current visual
-certification. See the [visual QA report](./docs/VISUAL_QA_REPORT.md) for that
-historical scope and the [verification report](./docs/TEST_REPORT.md) for
-current functional and responsive evidence.
+The screenshot shows the fictional example with a self-check note. The
+[older workspace screenshots](./docs/VISUAL_QA_REPORT.md) and
+[verification report](./docs/TEST_REPORT.md) cover their recorded revisions.
+
+## Check a draft without creating an assignment
+
+For a quick tour, open the [browser demo](https://sion612.github.io/rubrictrail/)
+and try the fictional example. Tagged releases and verification reports below
+describe their own revisions.
+
+1. Choose **Start check** on **My assignments**. If you already imported a brief,
+   use **Check a draft without a plan** on the confirmation form. Missing dates,
+   word counts and incomplete weights do not block this route.
+2. Add a brief or rubric and, optionally, a draft. Use **Use example** on the
+   direct route for fictional content. For a mixed file selection, review the
+   names and choose whether to use only the readable files.
+3. Choose **Review requirements**. Open a row to compare the original excerpt
+   with a possible passage in the draft. Use **Locate in draft** and **Back to
+   checklist** to move between them. Choose **Edit item** to correct a reading
+   error. You can still inspect the original and restore the wording. The
+   correction keeps notes and clears the tick only on that item. Add missed
+   items and remove irrelevant ones.
+   Checkboxes record your own decisions. Shared words cannot establish that a
+   requirement is met.
+4. Keep your own notes. Refreshing after a draft edit clears ticks and keeps
+   notes. Changing the source can replace the list and notes. Use **Save
+   checklist** before leaving to download your requirements, review status
+   and notes as plain text. The export excludes matching draft passages. Treat
+   it as private.
+
+The check runs inside the tab. It creates no assignment, saves no draft or
+review in the workspace, and uses no Live API. Each box accepts up to 100,000
+UTF-16 code units and 10,000 lines, with up to 50 checklist items. An import
+with no recognised items accepts one manual requirement per line. Confirm any
+candidate date against the course source. The plan stores a calendar day. Time
+and zone in a source excerpt still need your attention. A rubric with explicit
+point values carries them into the checklist and its text export. Compare them
+with the source excerpts. Percentage fields stay blank until percentages are
+supplied. Distinguish repeated names if the original gives different marks.
+
+The checklist also looks for explicit directions after the last recognised
+rubric row, such as "Attach a transcript" or "Cite at least three sources".
+These lines carry no marks. Use a separate **Submission requirements**
+heading for less direct instructions and check the list against your brief.
 
 ## What works today
+
+### v0.9.0 · Independent draft checks
+
+Start a check without a saved project, review each requirement against
+its original wording, and export notes before leaving. You can also start
+from the assignment confirmation form when dates or weights are missing.
+
+### v0.8.2: sharing, recovery and mobile reliability
+
+v0.8.2 lets an explicit **New assignment** or **Restore as new** operation
+reactivate a strictly cleared workspace without reviving deleted projects. It
+also keeps the Project Tracker summary readable at 320 px in English and
+Simplified Chinese.
+
+The GitHub Pages demo now publishes one exact canonical URL, same-origin Open
+Graph/Twitter preview image and favicon, project-level robots guidance, and a
+one-URL sitemap. These Pages-only files do not add a false canonical to the
+self-hostable application, send project content to another service, or
+guarantee indexing, ranking, link-preview refresh or adoption.
+
+v0.8.2 is published. Its annotated tag object
+`9424dd50a73fa63bf6565c4994f9e50b71c3ba49` resolves to exact commit
+`e1b6ff6e7fd12096411e450335220383d9d4a22c`, and the
+[GitHub Release](https://github.com/Sion612/rubrictrail/releases/tag/v0.8.2)
+records the released state. That exact tagged revision passed
+[final main CI](https://github.com/Sion612/rubrictrail/actions/runs/33325380028),
+[final Pages deployment](https://github.com/Sion612/rubrictrail/actions/runs/33325695189),
+and an independent public Chromium smoke using fictional data. The release
+adds no persistence migration, backup-format change, dependency upgrade,
+analytics, account or remote storage. Dated Firefox and Playwright WebKit
+evidence remains limited to its recorded revision; WebKit is not Safari and
+is not blanket browser certification. See the
+[verification report](./docs/TEST_REPORT.md) for the complete chronology and
+evidence boundaries.
 
 ### v0.8.1: real-time Calendar status
 
@@ -100,8 +172,7 @@ Plan remains focused on weekly hours, planning depth, rebalance, dependencies
 and task completion. Calendar dates remain target completion dates, not
 appointments, and `.ics` import may be stored by an external calendar
 provider. The v0.7.1 exact-main CI, Pages and public-smoke evidence remains
-recorded in [the verification report](./docs/TEST_REPORT.md); the public demo
-now follows the later verified v0.8.1 product revision described above.
+recorded in [the verification report](./docs/TEST_REPORT.md).
 
 ### v0.7.0: source editing, Calendar and local ICS
 
